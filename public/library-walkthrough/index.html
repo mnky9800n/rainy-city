@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rainy City Public Library: After Hours</title>
+<meta name="description" content="Walk through the Rainy City Public Library after hours. Lisa has lost a book.">
+<style>
+/* Standalone page, like /publishing: the OS 9 chrome is copied here because
+   public/ can't reach src/index.css. Keep in step with src/index.css. */
+@font-face {
+  font-family: "ChicagoFLF";
+  src: url("/fonts/ChicagoFLF.woff2") format("woff2"),
+       url("/fonts/ChicagoFLF.woff") format("woff");
+  font-display: swap;
+}
+@font-face {
+  font-family: "ChiKareGo2";
+  src: url("/fonts/ChiKareGo2.woff2") format("woff2"),
+       url("/fonts/ChiKareGo2.woff") format("woff");
+  font-display: swap;
+}
+
+:root {
+  --os9-bg: #dddddd;
+  --os9-bg-light: #ececec;
+  --os9-border: #000000;
+  --os9-bevel-light: #ffffff;
+  --os9-bevel-dark: #808080;
+  --os9-font-title: "ChicagoFLF", "Chicago", "Geneva", "Tahoma", sans-serif;
+  --os9-font-body: "ChiKareGo2", "Geneva", "Tahoma", "Arial", sans-serif;
+  --card-paper: #fbf8ee;
+  --card-rule: #b9cde3;
+  --card-red: #c8443a;
+  --card-ink: #26303d;
+  --card-font: "American Typewriter", "Courier New", Courier, monospace;
+  --hand-font: "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  background: #1a202c;
+  margin: 0;
+  padding: 24px 12px 40px;
+  display: flex;
+  justify-content: center;
+  font-family: var(--os9-font-body);
+}
+
+.os9-window {
+  background: var(--os9-bg);
+  border: 1px solid var(--os9-border);
+  font-size: 14px;
+  line-height: 1.4;
+  box-shadow:
+    inset 1px 1px 0 var(--os9-bevel-light),
+    inset -1px -1px 0 var(--os9-bevel-dark),
+    2px 2px 0 rgba(0, 0, 0, 0.35);
+  width: 100%;
+  max-width: 900px;
+}
+.os9-titlebar {
+  position: relative;
+  height: 18px;
+  border-bottom: 1px solid var(--os9-border);
+  background-image: repeating-linear-gradient(
+    to bottom, #d4d4d4 0px, #d4d4d4 1px, #f5f5f5 1px, #f5f5f5 2px);
+  box-shadow: inset 0 1px 0 var(--os9-bevel-light);
+}
+.os9-title-text {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 8px;
+  background: var(--os9-bg-light);
+  font-family: var(--os9-font-title);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.os9-content { padding: 12px; }
+
+/* The view: a black well, like a game window on a 13-inch monitor. */
+.well {
+  background: #000;
+  border: 1px solid #000;
+  box-shadow: inset 1px 1px 0 var(--os9-bevel-dark), inset -1px -1px 0 var(--os9-bevel-light);
+  padding: 18px 18px 10px;
+}
+.stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  margin: 0 auto;
+  overflow: hidden;
+  user-select: none;
+}
+#view { display: block; width: 100%; height: 100%; }
+.caption {
+  height: 22px;
+  margin-top: 8px;
+  color: #d8cfa8;
+  font-family: var(--card-font);
+  font-size: 13px;
+  text-align: center;
+  transition: opacity 0.6s;
+}
+
+/* Footer controls. */
+.bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.bar .spacer { flex: 1; }
+.inv { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.inv-slot {
+  width: 30px; height: 30px;
+  border: 1px solid #000;
+  box-shadow: inset 1px 1px 0 var(--os9-bevel-dark), inset -1px -1px 0 #fff;
+  background: #bbb;
+  display: flex; align-items: center; justify-content: center;
+}
+.book-icon {
+  width: 16px; height: 22px;
+  background: linear-gradient(90deg, #3b2412 0 3px, #6b4325 3px);
+  border: 1px solid #1d1209;
+  box-shadow: 1px 1px 0 #000;
+}
+a.os9-link { color: #0033cc; font-size: 13px; }
+
+.os9-button {
+  display: inline-block;
+  padding: 3px 14px;
+  border: 1px solid #000;
+  border-radius: 5px;
+  background: linear-gradient(to bottom, #ffffff, #d6d6d6);
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #9a9a9a;
+  color: #000;
+  font-family: var(--os9-font-title);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.os9-button:hover { background: linear-gradient(to bottom, #f4f4f4, #c8c8c8); }
+.os9-button:active { background: #555; color: #fff; box-shadow: none; }
+.default-ring { display: inline-block; border: 3px solid #000; border-radius: 9px; padding: 1px; }
+
+/* Title card over the first frame. */
+.title-card {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #efe6c4;
+  text-align: center;
+  cursor: pointer;
+  z-index: 5;
+}
+.title-card h1 {
+  font-family: var(--card-font);
+  font-weight: normal;
+  letter-spacing: 0.25em;
+  font-size: clamp(16px, 3.4vw, 30px);
+  margin: 0 0 6px;
+  text-shadow: 2px 2px 0 #000;
+}
+.title-card .sub { font-family: var(--card-font); font-size: 14px; letter-spacing: 0.15em; opacity: 0.8; }
+.title-card .go { margin-top: 28px; font-family: var(--os9-font-title); font-size: 12px; animation: blink 1.4s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* Lisa's dialog box. */
+.dialog {
+  position: absolute; left: 4%; right: 4%; bottom: 4%;
+  background: var(--os9-bg);
+  border: 1px solid #000;
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 var(--os9-bevel-dark), 3px 3px 0 rgba(0,0,0,0.5);
+  padding: 10px 14px 12px;
+  z-index: 4;
+}
+.dialog .who { font-family: var(--os9-font-title); font-size: 12px; margin-bottom: 4px; }
+.dialog .text { min-height: 3.2em; font-size: 14px; }
+.dialog .opts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 8px; }
+
+/* Close-ups sit over the view, so the room stays in the corners. */
+.closeup {
+  position: absolute; inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 3;
+}
+.closeup .x {
+  position: absolute; top: 8px; right: 8px;
+}
+
+/* Card catalog: a grid of drawers. */
+.drawers {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+  padding: 10px;
+  width: 78%;
+  background: linear-gradient(135deg, #7a4a1e, #a8692d 50%, #6e4119);
+  border: 2px solid #3a220c;
+  box-shadow: 4px 4px 0 rgba(0,0,0,0.5);
+}
+.drawer {
+  aspect-ratio: 2 / 1;
+  background: linear-gradient(to bottom, #c88a45, #9a6127);
+  border: 1px solid #4a2c0f;
+  box-shadow: inset 1px 1px 0 #e7b06e, inset -1px -1px 0 #5d3712;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  cursor: pointer;
+}
+.drawer:hover { filter: brightness(1.12); }
+.drawer .label {
+  background: #f3ead2; border: 1px solid #b48a3c;
+  font-family: var(--card-font); font-size: 12px; padding: 0 6px; color: #333;
+}
+.drawer .pull { width: 18px; height: 5px; border-radius: 3px; background: #d9b25a; border: 1px solid #6d5016; }
+.drawer.blank { cursor: default; }
+.drawer.blank:hover { filter: none; }
+
+.catalog-card {
+  position: relative;
+  width: min(92%, 520px);
+  background-color: var(--card-paper);
+  background-image: repeating-linear-gradient(to bottom,
+    transparent 0, transparent 23px, var(--card-rule) 23px, var(--card-rule) 24px);
+  background-position: 0 44px;
+  border: 1px solid #8a8370;
+  box-shadow: 3px 3px 0 rgba(0,0,0,0.5);
+  color: var(--card-ink);
+  font-family: var(--card-font);
+  font-size: 14px;
+  line-height: 24px;
+  padding: 10px 16px 34px 74px;
+}
+.catalog-card::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 43px;
+  border-top: 2px solid var(--card-red);
+}
+.catalog-card::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 62px;
+  border-left: 1px solid var(--card-red); opacity: 0.6;
+}
+.catalog-card .call { position: absolute; left: 10px; top: 8px; width: 46px; line-height: 16px; font-size: 13px; }
+.catalog-card h3 { font-family: var(--card-font); font-weight: 600; font-size: 17px; line-height: 24px; margin: 0 0 20px; }
+.catalog-card p { margin: 0; }
+.catalog-card .red { color: var(--card-red); }
+.catalog-card .hole {
+  position: absolute; left: 50%; bottom: 9px; width: 16px; height: 16px; margin-left: -8px;
+  border-radius: 50%; background: #333; box-shadow: inset 1px 1px 2px rgba(0,0,0,0.6);
+}
+
+/* Ledger and the Record: handwriting on old paper. */
+.paper {
+  width: min(92%, 560px);
+  background: #efe3c2 linear-gradient(to right, rgba(0,0,0,0.08), transparent 8%, transparent 92%, rgba(0,0,0,0.08));
+  border: 1px solid #8b7647;
+  box-shadow: 4px 4px 0 rgba(0,0,0,0.5);
+  padding: 18px 24px;
+  font-family: var(--hand-font);
+  color: #2b2418;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.paper .head { font-family: var(--card-font); font-size: 12px; letter-spacing: 0.15em; color: #6f5f3a; margin-bottom: 8px; }
+.paper p { margin: 0 0 6px; }
+.spread { display: grid; grid-template-columns: 1fr 1fr; gap: 0; width: min(96%, 680px); }
+.spread .paper { width: auto; font-size: 15px; }
+.spread .paper:first-child { border-right: none; box-shadow: none; }
+
+/* Staff terminal: 1-bit Mac screen. */
+.crt {
+  width: min(88%, 520px);
+  aspect-ratio: 4 / 3;
+  background: #d9d4c4;
+  border-radius: 14px;
+  padding: 22px;
+  box-shadow: inset -4px -4px 0 #a9a392, 4px 4px 0 rgba(0,0,0,0.5);
+}
+.screen {
+  width: 100%; height: 100%;
+  background: #fff;
+  border: 2px solid #222;
+  border-radius: 6px;
+  color: #000;
+  font-family: var(--os9-font-title);
+  font-size: 12px;
+  padding: 10px 12px;
+  overflow: auto;
+  box-shadow: inset 0 0 18px rgba(0,0,0,0.35);
+}
+.screen pre { font-family: "Monaco", "Courier New", monospace; font-size: 11px; white-space: pre-wrap; margin: 0; }
+.screen input {
+  font-family: "Monaco", "Courier New", monospace; font-size: 13px;
+  border: 1px solid #000; padding: 2px 4px; width: 60%;
+}
+.screen .mbar { border-bottom: 1px solid #000; margin: -10px -12px 10px; padding: 2px 10px; }
+.shake { animation: shake 0.3s; }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+/* The weather shelf. */
+.shelf {
+  display: flex; align-items: flex-end; gap: 4px;
+  padding: 26px 18px 0;
+  height: 70%;
+  background: linear-gradient(to bottom, #2a170a, #3d2210);
+  border: 10px solid #5b3517;
+  border-bottom-width: 18px;
+  box-shadow: 4px 4px 0 rgba(0,0,0,0.5);
+}
+.spine {
+  width: 46px;
+  height: 92%;
+  border: 1px solid #120a04;
+  border-radius: 2px 2px 0 0;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: transform 0.35s ease-out;
+  box-shadow: inset 4px 0 6px rgba(255,255,255,0.12), inset -6px 0 8px rgba(0,0,0,0.45);
+}
+.spine span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: var(--card-font);
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: #e8c66a;
+  text-shadow: 1px 1px 0 #000;
+}
+.spine.out { transform: translateY(-22%); }
+.spine:hover { filter: brightness(1.15); }
+
+/* Lectern lock. */
+.lock {
+  background: linear-gradient(to bottom, #d6b25c, #9a7425);
+  border: 2px solid #4b360c;
+  border-radius: 6px;
+  padding: 14px 18px;
+  box-shadow: 4px 4px 0 rgba(0,0,0,0.5);
+  text-align: center;
+}
+.lock .plate { font-family: var(--card-font); font-size: 12px; color: #3a2a08; margin-bottom: 10px; letter-spacing: 0.1em; }
+.dials { display: flex; gap: 8px; justify-content: center; }
+.dial { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.dial button {
+  width: 34px; height: 18px; font-size: 10px; cursor: pointer;
+  border: 1px solid #000; background: linear-gradient(#fff, #ccc); border-radius: 3px;
+}
+.dial .num {
+  width: 34px; height: 44px;
+  background: linear-gradient(to bottom, #222, #555 50%, #222);
+  color: #f2e6c0; font-family: var(--card-font); font-size: 26px;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid #000;
+}
+
+/* Reader survey: an OS 9 modal over the page. */
+.modal-bg {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+  display: flex; align-items: flex-start; justify-content: center;
+  overflow: auto; padding: 30px 12px; z-index: 20;
+}
+.modal-bg .os9-window { max-width: 620px; }
+.survey h2 { font-family: var(--os9-font-title); font-size: 15px; margin: 0 0 6px; }
+.survey .intro { margin: 0 0 14px; }
+.survey fieldset {
+  border: 1px solid var(--os9-bevel-dark);
+  box-shadow: 1px 1px 0 #fff;
+  margin: 0 0 12px;
+  padding: 8px 12px 10px;
+}
+.survey legend { font-family: var(--os9-font-title); font-size: 12px; padding: 0 4px; }
+.survey label { display: block; margin: 2px 0; }
+.survey .scale { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+.survey .scale label { display: inline-flex; gap: 3px; align-items: center; }
+.survey textarea {
+  width: 100%; min-height: 54px; font-family: var(--os9-font-body); font-size: 13px;
+  border: 1px solid #000; box-shadow: inset 1px 1px 0 var(--os9-bevel-dark); padding: 4px;
+}
+.survey .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
+.survey .saved { font-size: 12px; color: #333; margin-right: auto; }
+
+@media (max-width: 640px) {
+  .well { padding: 8px 8px 4px; }
+  .spine { width: 28px; }
+  .spine span { font-size: 10px; }
+  .dialog .text { font-size: 13px; }
+}
+</style>
+</head>
+<body>
+
+<div class="os9-window">
+  <div class="os9-titlebar"><span class="os9-title-text">Rainy City Public Library: After Hours</span></div>
+  <div class="os9-content">
+    <div class="well">
+      <div class="stage" id="stage">
+        <canvas id="view" width="576" height="384"></canvas>
+        <div class="title-card" id="title">
+          <h1>RAINY CITY PUBLIC LIBRARY</h1>
+          <div class="sub">AFTER HOURS</div>
+          <div class="go">Click to begin. Sound on.</div>
+        </div>
+      </div>
+      <div class="caption" id="caption"></div>
+    </div>
+
+    <div class="bar">
+      <div class="inv">
+        <div class="inv-slot" id="inv" title="Nothing yet"></div>
+        <span id="inv-label">Empty-handed</span>
+      </div>
+      <div class="spacer"></div>
+      <button class="os9-button" id="btn-sound">Sound: On</button>
+      <button class="os9-button" id="btn-survey">Reader Survey</button>
+      <button class="os9-button" id="btn-restart">Start Over</button>
+    </div>
+    <p style="margin:10px 0 0"><a class="os9-link" href="/publishing">&larr; Back to the library desk</a></p>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// State. Saved to localStorage so a reload doesn't send you back to the rain.
+
+const SAVE_KEY = "rcpl-after-hours";
+const FRESH = { node: "plaza", talked: false, card: false, ledger: false, terminal: false, open: false, book: false, done: false };
+let S = Object.assign({}, FRESH, JSON.parse(localStorage.getItem(SAVE_KEY) || "{}"));
+const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+
+// ---------------------------------------------------------------------------
+// The rooms. Hotspots are [x0, y0, x1, y1] in percent of the frame; the first
+// match wins. `mix` names a sound profile below.
+
+const NODES = {
+  plaza: { img: "plaza", mix: "outside", hot: [
+    { r: [22, 12, 78, 60], c: "fwd", go: "entrance" },
+    { r: [28, 60, 72, 100], c: "hand", act: "fountain" },
+  ]},
+  entrance: { img: "entrance", mix: "porch", hot: [
+    { r: [33, 15, 62, 86], c: "fwd", go: "lobby" },
+    { r: [0, 88, 100, 100], c: "back", go: "plaza" },
+  ]},
+  lobby: { img: "lobby", mix: "lobby", hot: [
+    { r: [43, 22, 59, 96], c: "hand", act: "lisa" },
+    { r: [0, 12, 21, 88], c: "left", go: "catalog" },
+    { r: [63, 30, 82, 62], c: "right", go: "terminal" },
+    { r: [83, 8, 100, 88], c: "right", go: "stacks" },
+    { r: [0, 90, 100, 100], c: "back", go: "entrance" },
+  ]},
+  lisa: { img: "lisa_close", mix: "lobby", hot: [] },
+  catalog: { img: "catalog", mix: "lobby", hot: [
+    { r: [28, 8, 100, 100], c: "hand", act: "drawers" },
+    { r: [0, 0, 27, 100], c: "back", go: "lobby" },
+  ]},
+  terminal: { img: "terminal", mix: "desk", hot: [
+    { r: [43, 30, 61, 60], c: "hand", act: "terminal" },
+    { r: [0, 88, 100, 100], c: "back", go: "lobby" },
+    { r: [0, 0, 14, 88], c: "back", go: "lobby" },
+  ]},
+  stacks: { img: "stacks", mix: "stacks", hot: [
+    { r: [42, 20, 58, 62], c: "fwd", go: "bookcase" },
+    { r: [59, 36, 70, 78], c: "right", go: "stairs" },
+    { r: [0, 88, 100, 100], c: "back", go: "lobby" },
+  ]},
+  bookcase: {
+    img: () => (S.open ? "bookcase_open" : "bookcase"),
+    mix: "stacks",
+    hot: () => S.open
+      ? [ { r: [55, 17, 69, 73], c: "fwd", go: "secret" },
+          { r: [0, 88, 100, 100], c: "back", go: "stacks" } ]
+      : [ { r: [32, 14, 68, 72], c: "hand", act: "shelf" },
+          { r: [0, 88, 100, 100], c: "back", go: "stacks" } ],
+  },
+  stairs: { img: "stairs", mix: "glass", hot: [
+    { r: [55, 12, 92, 86], c: "fwd", go: "reading" },
+    { r: [0, 10, 50, 85], c: "hand", act: "window" },
+    { r: [0, 88, 100, 100], c: "back", go: "stacks" },
+  ]},
+  reading: { img: "reading", mix: "reading", hot: [
+    { r: [49, 60, 76, 90], c: "hand", act: "ledger" },
+    { r: [69, 19, 79, 37], c: "hand", act: "clock" },
+    { r: [0, 90, 100, 100], c: "back", go: "stairs" },
+  ]},
+  secret: { img: "secret", mix: "secret", hot: [
+    { r: [36, 24, 61, 76], c: "hand", act: "lectern" },
+    { r: [0, 88, 100, 100], c: "back", go: "bookcase" },
+  ]},
+};
+const IMAGES = ["plaza", "entrance", "lobby", "lisa_close", "catalog", "terminal", "stacks",
+                "bookcase", "bookcase_open", "stairs", "reading", "secret"];
+const val = (x) => (typeof x === "function" ? x() : x);
+
+// ---------------------------------------------------------------------------
+// Cursors. Drawn here so there's nothing extra to download.
+
+const arrow = (pts) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><polygon points="${pts}" fill="#fff" stroke="#000" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const SVG = {
+  fwd: [arrow("16,2 28,15 20,15 20,30 12,30 12,15 4,15"), 16, 2],
+  back: [arrow("16,30 28,17 20,17 20,2 12,2 12,17 4,17"), 16, 30],
+  left: [arrow("2,16 15,4 15,12 30,12 30,20 15,20 15,28"), 2, 16],
+  right: [arrow("30,16 17,4 17,12 2,12 2,20 17,20 17,28"), 30, 16],
+  hand: [`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path d="M11 2h4v12h2v-3h3v3h2v-2h3v3h2v10l-3 6H12l-7-9 2-2 4 3z" fill="#fff" stroke="#000" stroke-width="2" stroke-linejoin="round"/></svg>`, 13, 2],
+};
+const CURSOR = {};
+for (const [k, [svg, x, y]] of Object.entries(SVG)) {
+  CURSOR[k] = `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, pointer`;
+}
+
+// ---------------------------------------------------------------------------
+// Drawing, with a HyperCard-style dissolve between frames.
+
+const stage = document.getElementById("stage");
+const canvas = document.getElementById("view");
+const g = canvas.getContext("2d");
+const imgs = {};
+const loaded = Promise.all(IMAGES.map((n) => new Promise((res) => {
+  const im = new Image();
+  im.onload = () => res();
+  im.onerror = () => { console.warn("missing frame", n); res(); };
+  im.src = `img/${n}.png`;
+  imgs[n] = im;
+})));
+
+let dissolving = false;
+function dissolve(to, ms = 420) {
+  const im = imgs[to];
+  if (!im || !im.complete || !im.naturalWidth) return Promise.resolve();
+  const B = 12, cols = 576 / B, rows = 384 / B;
+  const order = [...Array(cols * rows).keys()];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = (Math.random() * (i + 1)) | 0;
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  dissolving = true;
+  return new Promise((done) => {
+    const t0 = performance.now();
+    let drawn = 0;
+    const step = (t) => {
+      const want = Math.min(order.length, Math.ceil(((t - t0) / ms) * order.length));
+      for (; drawn < want; drawn++) {
+        const k = order[drawn], x = (k % cols) * B, y = ((k / cols) | 0) * B;
+        g.drawImage(im, x, y, B, B, x, y, B, B);
+      }
+      if (drawn < order.length) requestAnimationFrame(step);
+      else { dissolving = false; done(); }
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+function show(name) {
+  S.node = name;
+  save();
+  closeAll();
+  mixTo(NODES[name].mix);
+  return dissolve(val(NODES[name].img));
+}
+
+function go(name) {
+  if (dissolving) return;
+  sfx.steps(NODES[name].mix === "outside" || NODES[name].mix === "porch");
+  show(name);
+}
+
+// ---------------------------------------------------------------------------
+// Hotspots.
+
+function hotAt(e) {
+  const r = canvas.getBoundingClientRect();
+  const x = ((e.clientX - r.left) / r.width) * 100;
+  const y = ((e.clientY - r.top) / r.height) * 100;
+  return val(NODES[S.node].hot).find((h) => x >= h.r[0] && x <= h.r[2] && y >= h.r[1] && y <= h.r[3]);
+}
+canvas.addEventListener("mousemove", (e) => {
+  const h = hotAt(e);
+  canvas.style.cursor = h ? CURSOR[h.c] : "default";
+});
+canvas.addEventListener("click", (e) => {
+  const h = hotAt(e);
+  if (!h || dissolving) return;
+  if (h.go) go(h.go);
+  else ACTIONS[h.act]();
+});
+// Keys: up goes forward, down goes back, left and right take the side turn.
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (e.key === "Escape") { closeAll(); return; }
+  const want = { ArrowUp: "fwd", ArrowDown: "back", ArrowLeft: "left", ArrowRight: "right" }[e.key];
+  if (!want || stage.querySelector(".closeup, .dialog")) return;
+  const h = val(NODES[S.node].hot).find((x) => x.c === want && x.go);
+  if (h) { e.preventDefault(); go(h.go); }
+});
+
+let capTimer;
+function caption(text, ms = 4500) {
+  const el = document.getElementById("caption");
+  el.textContent = text;
+  el.style.opacity = 1;
+  clearTimeout(capTimer);
+  capTimer = setTimeout(() => (el.style.opacity = 0), ms);
+}
+
+// ---------------------------------------------------------------------------
+// Overlays.
+
+function closeAll() {
+  stage.querySelectorAll(".closeup, .dialog").forEach((n) => n.remove());
+}
+function closeup(html, onClose) {
+  closeAll();
+  const el = document.createElement("div");
+  el.className = "closeup";
+  el.innerHTML = html + `<button class="os9-button x">Close</button>`;
+  el.querySelector(".x").onclick = () => { el.remove(); onClose && onClose(); };
+  el.addEventListener("click", (e) => { if (e.target === el) { el.remove(); onClose && onClose(); } });
+  stage.appendChild(el);
+  return el;
+}
+
+// Lisa talks one line at a time; each option is [label, next].
+function dialog(text, opts) {
+  closeAll();
+  const el = document.createElement("div");
+  el.className = "dialog";
+  el.innerHTML = `<div class="who">Lisa</div><div class="text"></div><div class="opts"></div>`;
+  stage.appendChild(el);
+  const t = el.querySelector(".text"), o = el.querySelector(".opts");
+  let i = 0;
+  const typer = setInterval(() => {
+    t.textContent = text.slice(0, ++i);
+    if (i % 3 === 0) sfx.blip();
+    if (i >= text.length) { clearInterval(typer); addOpts(); }
+  }, 22);
+  // A click on the text skips the typing.
+  t.onclick = () => { if (i < text.length) { i = text.length; t.textContent = text; clearInterval(typer); addOpts(); } };
+  function addOpts() {
+    if (o.childElementCount) return;
+    for (const [label, next] of opts) {
+      const b = document.createElement("button");
+      b.className = "os9-button";
+      b.textContent = label;
+      b.onclick = () => next();
+      o.appendChild(b);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Lisa.
+
+const leave = () => show("lobby");
+
+function talkLisa() {
+  show("lisa").then(() => {
+    if (S.book && !S.done) return ending1();
+    if (!S.talked) return intro1();
+    dialog(hint(), [["Remind me what I'm after", intro3], ["Thanks", leave]]);
+  });
+}
+const intro1 = () => dialog("You're dripping on my floor. That's fine, everyone does on a night like this.", [["Hello, Lisa", intro2]]);
+const intro2 = () => dialog("I need a favour, and I don't ask for a lot of them. The Record of the Rain has gone missing from the reading room upstairs.", [["What is it?", intro3]]);
+const intro3 = () => dialog("It's a logbook. Somebody has written one line in it every single day since the rain started, and that is a lot of days, and not one of them got skipped.",
+  [["Why don't you look yourself?", introWhy], ["Where do I start?", intro4]]);
+const introWhy = () => dialog("I have a desk to keep. And honestly, I want to see what you're made of.", [["Where do I start?", intro4]]);
+const intro4 = () => dialog("Start where I would start, at the card catalog on my left. It's all still on paper, because when the city offered to digitise it I said no.", [["I'll find it", intro5]]);
+const intro5 = () => dialog("Bring it back to this desk when you find it. And don't fold the pages.", [["Leave", () => { S.talked = true; save(); leave(); }]]);
+
+function hint() {
+  if (!S.card) return "Go to the catalog and open drawer R. Every book in this building has a card, even the ones that aren't where they belong.";
+  if (!S.ledger) return "The card tells you where it was kept. The stairs are past the stacks, just on the right.";
+  if (!S.terminal) return "Yes, I read the ledger, and I know the handwriting too. Think about what the city wanted to do to my catalog.";
+  if (!S.open) return "You read the clipping, so you know what the weather did that first morning. It happened in an order, and the order matters.";
+  return "You found the room. Good. The case is shelved like everything else in here, by its number.";
+}
+
+const ending1 = () => dialog("You found it.", [["It was behind the oak case", ending2]]);
+const ending2 = () => dialog("I know. I put it there.", [["You what?", ending3]]);
+const ending3 = () => dialog("The city wanted to scan it a page at a time and put it on a server somewhere. So I moved it to the one place in this building where nobody with a scanner would think to look.", [["And the note? The clipping?", ending4]]);
+const ending4 = () => dialog("I wrote the note and I left the clipping. I just wanted to know if anyone else cared enough to go looking for it. And you did.", [["Can I read it?", ending5]]);
+const ending5 = () => { S.done = true; save(); setInv(); sfx.chime(); readRecord(ending6); };
+const ending6 = () => dialog("Before you go back out in the rain, fill in a card for me at the desk. I read every single one of them.",
+  [["Fill in the card", () => { leave(); openSurvey(); }], ["Later", leave]]);
+
+// ---------------------------------------------------------------------------
+// Puzzles and props.
+
+const CARDS = {
+  A: ["818.6<br>AIK", "Selected Works &rsquo;26, vol.&nbsp;1", "Aiken, John M. Poetry, life stories, journals. Rainy City Publishing.", "On shelf. Not for loan."],
+  F: ["551.63<br>FRA", "Forecasts", "Frank. A thousand evenings of the same band of rain, each described differently.", "Checked out by Frank."],
+  G: ["599.5<br>GEO", "George and Gracie: An Incomplete Translation", "Notes on the whales west of the city, and what they might be saying.", "Missing pages 2 to 400."],
+  J: ["791.44<br>JEN", "Trip Hop Until the Small Hours", "Jennifer. A log of the overnight stream on 99.7FM.", "On shelf."],
+  R: ["551.57<br>REC", "Record of the Rain, The", "Logbook. One line a day, begun the first day of the rain. Kept on its stand in the Reading Room, upper floor. See the reading room ledger.", "Not on shelf. Not for loan."],
+  W: ["551.6<br>WEA", "Weather of Rainy City, The", "One page. It says &lsquo;rain.&rsquo;", "On shelf."],
+};
+const EMPTY = ["Every card in this drawer is in order. None of them is the one you want.",
+  "Dust, and cards for books nobody has asked about since 1987.",
+  "Someone has filed a bus ticket in here. Lisa will not be pleased."];
+
+function openDrawers() {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const cells = letters.map((l) => `<div class="drawer" data-l="${l}"><span class="label">${l}</span><span class="pull"></span></div>`).join("")
+    + `<div class="drawer blank"><span class="pull"></span></div>`.repeat(4);
+  const el = closeup(`<div class="drawers">${cells}</div>`);
+  el.querySelectorAll(".drawer[data-l]").forEach((d) => (d.onclick = () => openCard(d.dataset.l)));
+}
+function openCard(l) {
+  sfx.drawer();
+  const c = CARDS[l];
+  if (!c) {
+    closeup(`<div class="catalog-card"><div class="call">${l}</div><h3>Drawer ${l}</h3><p>${EMPTY[l.charCodeAt(0) % EMPTY.length]}</p><span class="hole"></span></div>`, openDrawers);
+    return;
+  }
+  closeup(`<div class="catalog-card"><div class="call">${c[0]}</div><h3>${c[1]}</h3><p>${c[2]}</p><p class="red">Status: ${c[3]}</p><span class="hole"></span></div>`, openDrawers);
+  if (l === "R" && !S.card) { S.card = true; save(); caption("551.57 REC. That number is worth remembering."); }
+}
+
+function openLedger() {
+  sfx.page();
+  closeup(`<div class="paper">
+    <div class="head">READING ROOM. PLEASE SIGN IN.</div>
+    <p>Mon. Left my umbrella by the radiator. Is it still there? (M.)</p>
+    <p>Tue. Fell asleep at table 3. Sorry. (J.)</p>
+    <p>Wed. Lamp on table 5 flickers. Lisa says it has always flickered. (F.)</p>
+    <p>Thu. The Record was on its stand at closing.</p>
+    <p>Fri. Record moved for safekeeping. Staff: where it went is on the terminal. The password is the thing I would not let the city do to my catalog.</p>
+  </div>`);
+  if (!S.ledger) { S.ledger = true; save(); }
+}
+
+function openTerminal() {
+  sfx.crt();
+  const el = closeup(`<div class="crt"><div class="screen" id="scr"></div></div>`);
+  const scr = el.querySelector("#scr");
+  if (S.terminal) return termRecord(scr);
+  scr.innerHTML = `<div class="mbar">&#63743; File Edit Search</div>
+    <p>RCPL Staff Catalog 2.1<br>&copy; 1993 Rainy City Public Library</p>
+    <p>Staff password:</p>
+    <form><input id="pw" autocomplete="off" spellcheck="false"> <button class="os9-button">OK</button></form>
+    <p id="msg" style="font-size:11px"></p>`;
+  const pw = scr.querySelector("#pw");
+  pw.addEventListener("keydown", () => sfx.key());
+  setTimeout(() => pw.focus(), 50);
+  scr.querySelector("form").onsubmit = (e) => {
+    e.preventDefault();
+    const v = pw.value.toUpperCase().replace(/[^A-Z]/g, "");
+    if (v === "DIGITISE" || v === "DIGITIZE" || v === "DIGITISEIT" || v === "DIGITIZEIT") {
+      S.terminal = true; save(); sfx.ok(); termRecord(scr);
+    } else {
+      sfx.beep();
+      scr.querySelector("#msg").textContent = S.ledger ? "Incorrect password." : "Incorrect password. (Staff note: see the reading room ledger.)";
+      scr.classList.remove("shake"); void scr.offsetWidth; scr.classList.add("shake");
+      pw.select();
+    }
+  };
+}
+function termRecord(scr) {
+  scr.innerHTML = `<div class="mbar">&#63743; File Edit Search</div><pre>RECORD   551.57 REC
+TITLE    The Record of the Rain
+STATUS   NOT SHELVED
+LOCATION Behind the oak case, end of the stacks.
+
+NOTE     The case answers to the weather of the
+         first morning, taken down in the order
+         it came. Clipping scanned below.
+         (Only this one page. Don't tell L.)
+
+-- Rainy City Gazette, page 1 ---------------
+"Fog at dawn. By eight, a drizzle. A storm by
+ noon. Then rain, and it has not stopped."</pre>`;
+}
+
+const SPINES = [["SNOW", "#5a6a78"], ["FOG", "#6d6a5c"], ["HAIL", "#4d5a3a"], ["MIST", "#7a7363"], ["DRIZZLE", "#3f5d6e"],
+                ["SLEET", "#5b4a6b"], ["STORM", "#3b3550"], ["THUNDER", "#6b2f22"], ["RAIN", "#24405f"]];
+const ORDER = ["FOG", "DRIZZLE", "STORM", "RAIN"];
+function openShelf() {
+  const books = SPINES.map(([w, c]) => `<div class="spine" data-w="${w}" style="background:linear-gradient(90deg, ${c}, ${c}cc 60%, #000a)"><span>${w}</span></div>`).join("");
+  const el = closeup(`<div class="shelf">${books}</div>`);
+  const pulled = [];
+  el.querySelectorAll(".spine").forEach((s) => (s.onclick = () => {
+    if (s.classList.contains("out")) return;
+    s.classList.add("out");
+    sfx.slide();
+    pulled.push(s.dataset.w);
+    const ok = ORDER.slice(0, pulled.length).every((w, i) => w === pulled[i]);
+    if (!ok) {
+      setTimeout(() => { el.querySelectorAll(".spine").forEach((x) => x.classList.remove("out")); sfx.thud(); }, 550);
+      pulled.length = 0;
+    } else if (pulled.length === ORDER.length) {
+      S.open = true; save();
+      setTimeout(() => { el.remove(); sfx.creak(); setTimeout(() => dissolve("bookcase_open", 900), 500); caption("Something gives behind the books, and the whole case moves."); }, 600);
+    }
+  }));
+}
+
+const CODE = "55157";
+function openLectern() {
+  if (S.book) { caption("The case is empty. You have the Record."); return; }
+  const digits = [0, 0, 0, 0, 0];
+  const dials = digits.map((_, i) => `<div class="dial"><button data-i="${i}" data-d="1">&#9650;</button><div class="num" id="d${i}">0</div><button data-i="${i}" data-d="-1">&#9660;</button></div>`).join("");
+  const el = closeup(`<div class="lock"><div class="plate">SHELVED UNDER ITS NUMBER</div><div class="dials">${dials}</div></div>`);
+  el.querySelectorAll(".dial button").forEach((b) => (b.onclick = () => {
+    const i = +b.dataset.i;
+    digits[i] = (digits[i] + +b.dataset.d + 10) % 10;
+    el.querySelector("#d" + i).textContent = digits[i];
+    sfx.click();
+    if (digits.join("") === CODE) {
+      sfx.unlock();
+      setTimeout(() => {
+        closeup(`<div class="paper" style="text-align:center">
+          <div class="head">THE CASE IS OPEN</div>
+          <p>A thick logbook in worn leather, warm from the lamp. The spine says nothing at all.</p>
+          <p><span class="default-ring"><button class="os9-button" id="take">Take the Record</button></span></p></div>`);
+        stage.querySelector("#take").onclick = () => {
+          S.book = true; save(); setInv(); closeAll(); sfx.thud();
+          caption("You have the Record of the Rain. Lisa will want it back.", 6000);
+        };
+      }, 500);
+    }
+  }));
+}
+
+function readRecord(then) {
+  sfx.page();
+  const last = S.done ? `<p>Day 11,688. Rain. Someone came looking for it.</p>` : "";
+  closeup(`<div class="spread">
+    <div class="paper"><div class="head">THE RECORD OF THE RAIN</div>
+      <p>Day 1. Fog, then drizzle, then a storm. Then rain.</p>
+      <p>Day 2. Rain.</p>
+      <p>Day 3. Rain. Bought an umbrella.</p>
+      <p>Day 40. Rain. The fountain overflowed.</p>
+      <p>Day 365. One year. Rain.</p></div>
+    <div class="paper"><div class="head">&nbsp;</div>
+      <p>Day 4,018. Rain. The whales came in close.</p>
+      <p>Day 7,305. Twenty years. Rain.</p>
+      <p>Day 11,687. Rain. The city asked to scan this book.</p>${last}</div>
+  </div>`, then);
+}
+
+const ACTIONS = {
+  fountain: () => { sfx.splash(); caption("The fountain runs all night, whether or not anyone sits by it."); },
+  window: () => caption("The plaza is out there somewhere, behind the rain running down the glass in sheets."),
+  clock: () => caption("A quarter past closing. I think it ticks louder when the room is empty."),
+  lisa: talkLisa,
+  drawers: openDrawers,
+  terminal: openTerminal,
+  ledger: openLedger,
+  shelf: openShelf,
+  lectern: () => (S.open ? openLectern() : null),
+};
+
+function setInv() {
+  const has = S.book && !S.done;
+  const inv = document.getElementById("inv");
+  inv.innerHTML = has ? `<div class="book-icon"></div>` : "";
+  inv.title = has ? "Click to read" : "Nothing yet";
+  inv.style.cursor = has ? "pointer" : "default";
+  inv.onclick = has ? () => readRecord() : null;
+  document.getElementById("inv-label").textContent = has ? "The Record of the Rain" : S.done ? "Returned to the desk" : "Empty-handed";
+}
+
+// ---------------------------------------------------------------------------
+// Sound. Rain and thunder are the city's own recordings; the rest is made
+// here in Web Audio so the page ships no extra files.
+
+const A = { on: true, mix: {} };
+const MIXES = {
+  outside: { rain: 1, cut: 16000, fountain: 1, hum: 0, fluor: 0, crt: 0, clock: 0, thunder: 1, life: 0 },
+  porch:   { rain: 0.8, cut: 7000, fountain: 0.3, hum: 0, fluor: 0, crt: 0, clock: 0, thunder: 0.9, life: 0 },
+  lobby:   { rain: 0.25, cut: 1100, fountain: 0, hum: 0.8, fluor: 0.6, crt: 0, clock: 0, thunder: 0.5, life: 1 },
+  desk:    { rain: 0.25, cut: 1100, fountain: 0, hum: 0.8, fluor: 0.5, crt: 1, clock: 0, thunder: 0.5, life: 1 },
+  stacks:  { rain: 0.15, cut: 800, fountain: 0, hum: 1, fluor: 1, crt: 0, clock: 0, thunder: 0.4, life: 1 },
+  glass:   { rain: 0.6, cut: 2600, fountain: 0, hum: 0.4, fluor: 0, crt: 0, clock: 0, thunder: 0.8, life: 0.6 },
+  reading: { rain: 0.5, cut: 3200, fountain: 0, hum: 0.3, fluor: 0, crt: 0, clock: 1, thunder: 0.7, life: 0.5 },
+  secret:  { rain: 0.45, cut: 1500, fountain: 0, hum: 0, fluor: 0, crt: 0, clock: 0, thunder: 0.5, life: 0 },
+};
+// Bus levels at a mix value of 1.
+const LEVEL = { rain: 0.6, fountain: 0.22, hum: 0.35, fluor: 0.018, crt: 0.004 };
+
+function audioStart() {
+  if (A.ctx) return;
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  A.ctx = ctx;
+  A.master = ctx.createGain();
+  A.master.connect(ctx.destination);
+
+  const buf = (fill) => {
+    const b = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+    fill(b.getChannelData(0));
+    return b;
+  };
+  A.white = buf((d) => { for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; });
+  A.brown = buf((d) => { let l = 0; for (let i = 0; i < d.length; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5; } });
+  const loop = (b) => { const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.start(); return s; };
+  const bus = (name) => { const gn = ctx.createGain(); gn.gain.value = 0; gn.connect(A.master); A[name] = gn; return gn; };
+  const filt = (type, f, q = 1) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+
+  // Rain: the city's own loop, streamed rather than decoded (it's nine minutes).
+  A.rainEl = new Audio("/rain.mp3");
+  A.rainEl.loop = true;
+  A.rainLP = filt("lowpass", 16000, 0.5);
+  ctx.createMediaElementSource(A.rainEl).connect(A.rainLP).connect(bus("rain"));
+  A.rainEl.play().catch(() => {});
+
+  // Fountain: two bands of noise, the lower one breathing.
+  const f1 = filt("bandpass", 900, 0.7), f2 = filt("highpass", 3500);
+  const breathe = ctx.createGain(); breathe.gain.value = 0.8;
+  const lfo = ctx.createOscillator(); lfo.frequency.value = 0.23;
+  const lfoAmt = ctx.createGain(); lfoAmt.gain.value = 0.25;
+  lfo.connect(lfoAmt).connect(breathe.gain); lfo.start();
+  loop(A.white).connect(f1).connect(breathe).connect(bus("fountain"));
+  const f2g = ctx.createGain(); f2g.gain.value = 0.35;
+  loop(A.white).connect(f2).connect(f2g).connect(A.fountain);
+
+  // Building hum: ventilation rumble plus a little mains.
+  loop(A.brown).connect(filt("lowpass", 160)).connect(bus("hum"));
+  const mains = ctx.createOscillator(); mains.frequency.value = 60;
+  const mg = ctx.createGain(); mg.gain.value = 0.08;
+  mains.connect(mg).connect(A.hum); mains.start();
+
+  // Fluorescent tubes: a 120 Hz buzz with the bottom cut off.
+  const tube = ctx.createOscillator(); tube.type = "sawtooth"; tube.frequency.value = 120;
+  tube.connect(filt("highpass", 1400)).connect(bus("fluor")); tube.start();
+
+  // The terminal: the CRT's flyback whine and a small fan.
+  const whine = ctx.createOscillator(); whine.frequency.value = 15734;
+  whine.connect(bus("crt")); whine.start();
+  const fan = ctx.createGain(); fan.gain.value = 6;
+  loop(A.brown).connect(filt("bandpass", 320, 1.2)).connect(fan).connect(A.crt);
+
+  fetch("/thunder.mp3").then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b))
+    .then((d) => (A.thunder = d)).catch(() => console.warn("thunder did not load"));
+
+  // The wall clock upstairs.
+  let tock = false;
+  setInterval(() => {
+    if (A.mix.clock > 0 && A.on) { noise({ type: "bandpass", f: tock ? 2400 : 3100, q: 8, dur: 0.035, gain: 0.5 * A.mix.clock }); tock = !tock; }
+  }, 1000);
+  scheduleThunder();
+  scheduleLife();
+  mixTo(NODES[S.node].mix);
+}
+
+function mixTo(name) {
+  const m = MIXES[name];
+  A.mix = m;
+  if (!A.ctx) return;
+  const t = A.ctx.currentTime;
+  for (const k of ["rain", "fountain", "hum", "fluor", "crt"]) A[k].gain.setTargetAtTime(m[k] * LEVEL[k], t, 0.5);
+  A.rainLP.frequency.setTargetAtTime(m.cut, t, 0.5);
+}
+
+function scheduleThunder() {
+  setTimeout(() => {
+    if (A.thunder && A.on && A.mix.thunder) {
+      const s = A.ctx.createBufferSource(); s.buffer = A.thunder;
+      const lp = A.ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = Math.max(400, A.mix.cut * 1.5);
+      const gn = A.ctx.createGain(); gn.gain.value = 0.55 * A.mix.thunder;
+      s.connect(lp).connect(gn).connect(A.master); s.start();
+    }
+    scheduleThunder();
+  }, 30000 + Math.random() * 50000);
+}
+
+// Other people in the building, somewhere out of sight.
+function scheduleLife() {
+  setTimeout(() => {
+    if (A.on && A.mix.life) {
+      const v = A.mix.life * 0.6;
+      const pick = [sfx.page, () => sfx.footsteps(v), () => sfx.creakChair(v), () => sfx.thud(v * 0.5), () => sfx.stamp(v)];
+      pick[(Math.random() * pick.length) | 0](v * 0.5);
+    }
+    scheduleLife();
+  }, 7000 + Math.random() * 14000);
+}
+
+function noise({ type = "bandpass", f = 2000, f2, q = 1, dur = 0.1, gain = 0.2, when = 0, attack = 0.004 }) {
+  if (!A.ctx) return;
+  const ctx = A.ctx, t = ctx.currentTime + when;
+  const s = ctx.createBufferSource(); s.buffer = A.white;
+  const fl = ctx.createBiquadFilter(); fl.type = type; fl.Q.value = q;
+  fl.frequency.setValueAtTime(f, t); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  const gn = ctx.createGain();
+  gn.gain.setValueAtTime(0.0001, t); gn.gain.linearRampToValueAtTime(gain, t + attack);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(fl).connect(gn).connect(A.master);
+  s.start(t, Math.random() * 3); s.stop(t + dur + 0.05);
+}
+function tone({ f = 440, f2, dur = 0.1, type = "sine", gain = 0.1, when = 0, lp }) {
+  if (!A.ctx) return;
+  const ctx = A.ctx, t = ctx.currentTime + when;
+  const o = ctx.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  const gn = ctx.createGain();
+  gn.gain.setValueAtTime(0.0001, t); gn.gain.linearRampToValueAtTime(gain, t + 0.01);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  let node = o;
+  if (lp) { const b = ctx.createBiquadFilter(); b.type = "bandpass"; b.frequency.value = lp; b.Q.value = 4; node = o.connect(b); }
+  node.connect(gn).connect(A.master);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+
+const sfx = {
+  steps(wet) {
+    for (const w of [0, 0.32]) {
+      if (wet) { noise({ type: "lowpass", f: 1800, dur: 0.14, gain: 0.25, when: w }); noise({ type: "highpass", f: 3500, dur: 0.09, gain: 0.08, when: w + 0.02 }); }
+      else { tone({ f: 95, f2: 55, dur: 0.09, gain: 0.25, when: w }); noise({ f: 1300, dur: 0.05, gain: 0.07, when: w }); }
+    }
+  },
+  page(v = 0.5) {
+    noise({ f: 2800, f2: 5200, q: 0.8, dur: 0.2, gain: 0.12 * v * 2, attack: 0.03 });
+    noise({ f: 3000, f2: 1600, q: 0.8, dur: 0.28, gain: 0.08 * v * 2, when: 0.16, attack: 0.04 });
+  },
+  footsteps(v = 0.5) {
+    for (let i = 0; i < 6; i++) { tone({ f: 75, f2: 50, dur: 0.1, gain: 0.07 * v, when: i * 0.55 }); noise({ type: "lowpass", f: 500, dur: 0.06, gain: 0.04 * v, when: i * 0.55 }); }
+  },
+  creakChair(v = 0.5) { tone({ type: "sawtooth", f: 150, f2: 210, dur: 0.45, gain: 0.05 * v, lp: 900 }); },
+  stamp(v = 0.5) { for (const w of [0, 0.4]) { tone({ f: 140, f2: 60, dur: 0.12, gain: 0.12 * v, when: w }); noise({ type: "lowpass", f: 900, dur: 0.05, gain: 0.08 * v, when: w }); } },
+  thud(v = 1) { tone({ f: 110, f2: 45, dur: 0.25, gain: 0.25 * v }); noise({ type: "lowpass", f: 500, dur: 0.1, gain: 0.15 * v }); },
+  drawer() { noise({ type: "lowpass", f: 900, f2: 350, dur: 0.45, gain: 0.25, attack: 0.05 }); setTimeout(() => sfx.thud(0.6), 420); },
+  slide() { noise({ f: 700, q: 1.5, dur: 0.3, gain: 0.25, attack: 0.04 }); },
+  key() { noise({ type: "highpass", f: 2500, dur: 0.03, gain: 0.15 }); tone({ f: 1800, dur: 0.02, gain: 0.03 }); },
+  beep() { tone({ type: "square", f: 880, dur: 0.12, gain: 0.07 }); tone({ type: "square", f: 660, dur: 0.15, gain: 0.07, when: 0.13 }); },
+  ok() { tone({ f: 660, dur: 0.1, gain: 0.08 }); tone({ f: 990, dur: 0.18, gain: 0.08, when: 0.1 }); },
+  crt() { noise({ type: "highpass", f: 6000, dur: 0.6, gain: 0.05, attack: 0.01 }); tone({ f: 60, dur: 0.4, gain: 0.12 }); },
+  click() { noise({ type: "highpass", f: 4000, dur: 0.025, gain: 0.2 }); tone({ f: 3000, dur: 0.012, gain: 0.04 }); },
+  unlock() { [0, 0.08, 0.16].forEach((w) => noise({ type: "highpass", f: 3000, dur: 0.04, gain: 0.25, when: w })); tone({ type: "triangle", f: 320, f2: 200, dur: 0.35, gain: 0.12, when: 0.25 }); },
+  creak() {
+    tone({ type: "sawtooth", f: 70, f2: 52, dur: 1.7, gain: 0.12, lp: 420 });
+    tone({ type: "sawtooth", f: 125, f2: 96, dur: 1.5, gain: 0.06, lp: 700, when: 0.1 });
+    setTimeout(() => sfx.thud(1), 1650);
+  },
+  splash() { noise({ f: 1200, f2: 600, q: 0.6, dur: 0.6, gain: 0.3, attack: 0.02 }); },
+  blip() { tone({ type: "square", f: 520 + Math.random() * 60, dur: 0.025, gain: 0.012 }); },
+  chime() { [523, 659, 784, 1047].forEach((f, i) => tone({ f, dur: 1.2, gain: 0.06, when: i * 0.18 })); },
+};
+
+document.getElementById("btn-sound").onclick = (e) => {
+  A.on = !A.on;
+  e.target.textContent = A.on ? "Sound: On" : "Sound: Off";
+  if (A.ctx) A.master.gain.setTargetAtTime(A.on ? 1 : 0, A.ctx.currentTime, 0.1);
+};
+
+// ---------------------------------------------------------------------------
+// Reader survey. Answers stay in this browser; Save as Text gives you a file.
+
+const SURVEY_KEY = "rcpl-after-hours-survey";
+const Q = [
+  { id: "reached", type: "radio", q: "How far did you get?", opts: ["Gave the Record back to Lisa", "Opened the secret room", "Got partway and stopped", "Only looked around"] },
+  { id: "stuck", type: "text", q: "Where did you get stuck, if anywhere?" },
+  { id: "hardest", type: "radio", q: "Which puzzle was hardest?", opts: ["The card catalog", "The ledger and the password", "The weather books on the shelf", "The lectern dials", "None of them"] },
+  { id: "difficulty", type: "scale", q: "Overall difficulty", lo: "Too easy", hi: "Too hard" },
+  { id: "era", type: "scale", q: "How much does it feel like a 1993 CD-ROM?", lo: "Not at all", hi: "A Quadra in a dark room" },
+  { id: "pictures", type: "radio", q: "The pictures should be:", opts: ["Kept as they are", "Crunchier: fewer colours, lower resolution", "Cleaner and sharper", "Plainer and blockier, closer to real StrataVision output"] },
+  { id: "lisa", type: "radio", q: "Does the rendered Lisa read as Lisa?", opts: ["Yes", "Mostly", "No"] },
+  { id: "lisa_change", type: "text", q: "What should change about her?" },
+  { id: "sounds", type: "check", q: "Which sounds should stay?", opts: ["Rain", "Thunder", "Fountain", "Ventilation hum", "Fluorescent buzz", "Wall clock", "Computer whine", "Page turns", "Distant footsteps", "Bookcase creak", "Lisa's typing blips"] },
+  { id: "sound_notes", type: "text", q: "Which sound bothered you, and what's missing?" },
+  { id: "record", type: "radio", q: "Should the Record of the Rain be readable in full?", opts: ["Yes, page through every day", "A few pages, like now", "Only the last line"] },
+  { id: "next_room", type: "text", q: "What should the next room be? (Archive, roof with the solar panels, Lisa's office, the publishing press...)" },
+  { id: "where", type: "radio", q: "Where should this live?", opts: ["Linked from the library page", "From the library's popup in the city", "Hidden, for people who look", "Not public yet"] },
+  { id: "other", type: "text", q: "Anything else for Lisa?" },
+];
+
+function openSurvey() {
+  const prev = JSON.parse(localStorage.getItem(SURVEY_KEY) || "{}");
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const field = (x) => {
+    let body = "";
+    if (x.type === "radio" || x.type === "check") {
+      const t = x.type === "radio" ? "radio" : "checkbox";
+      body = x.opts.map((o) => {
+        const on = x.type === "radio" ? prev[x.id] === o : (prev[x.id] || []).includes(o);
+        return `<label><input type="${t}" name="${x.id}" value="${esc(o)}"${on ? " checked" : ""}> ${esc(o)}</label>`;
+      }).join("");
+    } else if (x.type === "scale") {
+      body = `<div class="scale"><span>${x.lo}</span>` + [1, 2, 3, 4, 5].map((n) =>
+        `<label><input type="radio" name="${x.id}" value="${n}"${prev[x.id] == n ? " checked" : ""}>${n}</label>`).join("") + `<span>${x.hi}</span></div>`;
+    } else {
+      body = `<textarea name="${x.id}">${esc(prev[x.id] || "")}</textarea>`;
+    }
+    return `<fieldset><legend>${esc(x.q)}</legend>${body}</fieldset>`;
+  };
+  const bg = document.createElement("div");
+  bg.className = "modal-bg";
+  bg.innerHTML = `<div class="os9-window"><div class="os9-titlebar"><span class="os9-title-text">Reader Survey</span></div>
+    <div class="os9-content"><form class="survey">
+      <h2>Rainy City Public Library: Reader Survey</h2>
+      <p class="intro">Thanks for visiting after hours. Fill in this card and leave it at the desk, because Lisa reads every one of them.</p>
+      ${Q.map(field).join("")}
+      <div class="actions"><span class="saved" id="saved"></span>
+        <button type="button" class="os9-button" id="sv-cancel">Cancel</button>
+        <button type="button" class="os9-button" id="sv-copy">Copy</button>
+        <button type="button" class="os9-button" id="sv-text">Save as Text</button>
+        <span class="default-ring"><button type="submit" class="os9-button">Leave at the Desk</button></span>
+      </div></form></div></div>`;
+  document.body.appendChild(bg);
+  const form = bg.querySelector("form");
+  const collect = () => {
+    const out = {};
+    for (const x of Q) {
+      if (x.type === "check") out[x.id] = [...form.querySelectorAll(`[name="${x.id}"]:checked`)].map((i) => i.value);
+      else if (x.type === "text") out[x.id] = form.elements[x.id].value.trim();
+      else out[x.id] = (form.querySelector(`[name="${x.id}"]:checked`) || {}).value || "";
+    }
+    localStorage.setItem(SURVEY_KEY, JSON.stringify(out));
+    return out;
+  };
+  const asText = (a) => "Rainy City Public Library: After Hours. Reader survey\n" + new Date().toISOString().slice(0, 10) + "\n\n" +
+    Q.map((x) => `${x.q}\n  ${Array.isArray(a[x.id]) ? a[x.id].join(", ") || "(none)" : a[x.id] || "(no answer)"}`).join("\n\n") + "\n";
+  const note = (t) => (bg.querySelector("#saved").textContent = t);
+  bg.querySelector("#sv-cancel").onclick = () => bg.remove();
+  bg.querySelector("#sv-copy").onclick = () => navigator.clipboard.writeText(asText(collect())).then(() => note("Copied."), () => note("Couldn't copy. Try Save as Text."));
+  bg.querySelector("#sv-text").onclick = () => {
+    const url = URL.createObjectURL(new Blob([asText(collect())], { type: "text/plain" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: "library-survey.txt" });
+    a.click(); URL.revokeObjectURL(url); note("Saved.");
+  };
+  form.onsubmit = (e) => { e.preventDefault(); collect(); sfx.stamp(1); note("Stamped and filed. Thank you."); setTimeout(() => bg.remove(), 1400); };
+}
+
+document.getElementById("btn-survey").onclick = openSurvey;
+document.getElementById("btn-restart").onclick = () => {
+  S = Object.assign({}, FRESH); save(); setInv(); show("plaza"); caption("Back out in the rain.");
+};
+
+// ---------------------------------------------------------------------------
+// Start: draw where you left off, wait for a click so the browser allows sound.
+
+loaded.then(() => {
+  const first = imgs[val(NODES[S.node].img)];
+  if (first.naturalWidth) g.drawImage(first, 0, 0);
+  setInv();
+});
+document.getElementById("title").onclick = (e) => {
+  e.currentTarget.remove();
+  audioStart();
+  if (S.node === "lisa") show("lobby");
+  else caption(S.talked ? "Back inside. The Record is still missing." : "The lights are on in the library, and somebody is still at the desk.");
+};
+</script>
+</body>
+</html>
