@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rainy City Public Library: After Hours</title>
-<meta name="description" content="Walk through the Rainy City Public Library after hours. Lisa has lost a book.">
+<title>Rainy City Public Library: Open Late</title>
+<meta name="description" content="Walk through the Rainy City Public Library late at night. Lisa has lost a book.">
 <style>
 /* Standalone page, like /publishing: the OS 9 chrome is copied here because
    public/ can't reach src/index.css. Keep in step with src/index.css. */
@@ -451,6 +451,8 @@ button.inv-slot { padding: 0; cursor: pointer; }
 .screen.cli { font-family: "Monaco", "Courier New", monospace; font-size: 11px; cursor: text; }
 .screen.cli pre { margin: 0; }
 .screen.cli form { display: flex; }
+/* The password is masked by CSS, not type="password", so password managers leave it alone. */
+.screen.cli input.masked { -webkit-text-security: disc; text-security: disc; }
 .screen.cli input { border: none; outline: none; flex: 1; width: auto; padding: 0; font: inherit; background: transparent; }
 
 /* Cork boards: the lobby notices and Lisa's own. */
@@ -504,11 +506,11 @@ a.cover:hover { filter: brightness(1.2); }
 .mapcard .maps { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .mapcard .floor { font-size: 11px; letter-spacing: 0.1em; }
 .mapcard svg { width: 100%; height: auto; }
-.mapcard .room { fill: #fff; stroke: #2c3e50; stroke-width: 0.6; }
-.mapcard .room.out { fill: #dde3ea; stroke-dasharray: 1.5 1; }
-.mapcard .rl { font-size: 3.4px; text-anchor: middle; fill: #2c3e50; font-family: Georgia, serif; }
-.mapcard .n { font-size: 4px; fill: #2c3e50; }
-.mapcard .you { fill: #c8443a; stroke: #000; stroke-width: 0.3; }
+.mapcard .room { fill: #fff; stroke: #2c3e50; stroke-width: 0.12; }
+.mapcard .room.out { fill: #dde3ea; stroke-dasharray: 0.4 0.3; }
+.mapcard .rl { font-size: 0.95px; text-anchor: middle; fill: #2c3e50; font-family: Georgia, serif; }
+.mapcard .n { font-size: 1.1px; fill: #2c3e50; }
+.mapcard .you { fill: #c8443a; stroke: #000; stroke-width: 0.08; }
 .mapcard .here { font-size: 12px; margin-top: 6px; } .mapcard .here::first-letter { color: #c8443a; }
 
 /* To be continued. */
@@ -520,14 +522,14 @@ a.cover:hover { filter: brightness(1.2); }
 <body>
 
 <div class="os9-window">
-  <div class="os9-titlebar"><span class="os9-title-text">Rainy City Public Library: After Hours</span></div>
+  <div class="os9-titlebar"><span class="os9-title-text">Rainy City Public Library: Open Late</span></div>
   <div class="os9-content">
     <div class="well">
       <div class="stage" id="stage">
         <canvas id="view" width="576" height="384"></canvas>
         <div class="title-card" id="title">
           <h1>RAINY CITY PUBLIC LIBRARY</h1>
-          <div class="sub">AFTER HOURS</div>
+          <div class="sub">OPEN LATE</div>
           <div class="go">Click to begin. Sound on.</div>
         </div>
       </div>
@@ -552,6 +554,7 @@ a.cover:hover { filter: brightness(1.2); }
 
 <script src="js/sound.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/hotspots.js"></script>
 <script src="js/world.js"></script>
 <script src="js/story.js"></script>
 <script>boot();</script>

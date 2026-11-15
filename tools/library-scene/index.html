@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Library scene</title>
+<!--
+  Renders the library model (plan.js) from every camera spot.
+
+    npm run tools
+    open http://127.0.0.1:5050/tools/library-scene/index.html?view=lobby_n
+
+  ?view= shows one view in the page. render.py drives this page through
+  ./shoot and calls window.renderViews() to get every view back as a PNG
+  plus the screen box of each clickable thing in it.
+-->
+<style>body { margin: 0; background: #111; color: #ccc; font: 12px monospace; } canvas { display: block; max-width: 100%; }</style>
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js" } }</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { build, SPOTS } from "./plan.js";
+
+const W = 1536, H = 1024;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H);
+renderer.setPixelRatio(1);
+document.body.appendChild(renderer.domElement);
+
+const DIRS = { n: [0, 0, -1], e: [1, 0, 0], s: [0, 0, 1], w: [-1, 0, 0] };
+const models = {};
+const model = (open) => (models[open] ||= build(THREE, { bookcaseOpen: open }));
+
+// The bookcase stands open in the views that only exist once it is.
+const isOpen = (key) => key === "bookcase_open" || key.startsWith("secret_") || key === "stacks_n_open";
+
+function camera(key) {
+  const [spot, face0] = key.replace(/_open$/, "").split("_");
+  const sp = SPOTS[spot];
+  const face = face0 || sp.face;
+  const hfov = sp.hfov || 90;
+  const vfov = (2 * Math.atan(Math.tan((hfov * Math.PI) / 360) / (W / H)) * 180) / Math.PI;
+  const cam = new THREE.PerspectiveCamera(vfov, W / H, 0.05, 600);
+  cam.position.set(...sp.at);
+  const d = DIRS[face];
+  cam.lookAt(sp.at[0] + d[0], sp.at[1] + d[1], sp.at[2] + d[2]);
+  cam.updateMatrixWorld();
+  return { cam, spot };
+}
+
+// Draw every id in a flat colour (its index in the red and green channels)
+// and read back which pixels each one covers.
+const IW = 384, IH = 256;
+const rt = new THREE.WebGLRenderTarget(IW, IH);
+function hotspots(m, cam, spot) {
+  const names = [...new Set(m.ids.map((o) => o.userData.id))];
+  const saved = new Map();
+  m.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    saved.set(o, [o.material, o.visible]);
+    const id = o.userData.id;
+    const portalHere = o.userData.portal === undefined || o.userData.portal === spot;
+    if (o.material.transparent && !id) { o.visible = false; return; }
+    if (o.userData.portal !== undefined) o.visible = portalHere;
+    const i = id ? names.indexOf(id) + 1 : 0;
+    o.material = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB((i & 255) / 255, (i >> 8) / 255, 0, THREE.LinearSRGBColorSpace), side: THREE.DoubleSide });
+  });
+  const bg = m.scene.background;
+  m.scene.background = new THREE.Color(0, 0, 0);
+  renderer.setRenderTarget(rt);
+  renderer.render(m.scene, cam);
+  const px = new Uint8Array(IW * IH * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, IW, IH, px);
+  renderer.setRenderTarget(null);
+  m.scene.background = bg;
+  for (const [o, [mat, vis]] of saved) { o.material.dispose(); o.material = mat; o.visible = vis; }
+
+  // Each id can appear in several separate places (two trees, four lamp
+  // posts), so split its pixels into connected regions and box each one.
+  const idAt = new Int32Array(IW * IH);
+  for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) { const k = (y * IW + x) * 4; idAt[(IH - 1 - y) * IW + x] = px[k] + (px[k + 1] << 8); }
+  const seen = new Uint8Array(IW * IH), out = {};
+  const pct = (v, n) => Math.round((v / n) * 1000) / 10;
+  for (let p0 = 0; p0 < IW * IH; p0++) {
+    const i = idAt[p0];
+    if (!i || seen[p0]) continue;
+    const stack = [p0]; seen[p0] = 1;
+    let x0 = IW, y0 = IH, x1 = 0, y1 = 0, n = 0;
+    while (stack.length) {
+      const p = stack.pop(), x = p % IW, y = (p / IW) | 0; n++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const q of [p - 1, p + 1, p - IW, p + IW]) {
+        if (q < 0 || q >= IW * IH || seen[q] || idAt[q] !== i) continue;
+        if ((q === p - 1 && x === 0) || (q === p + 1 && x === IW - 1)) continue;
+        seen[q] = 1; stack.push(q);
+      }
+    }
+    const area = (n / (IW * IH)) * 100;
+    if (area < 0.05) continue;
+    const name = names[i - 1];
+    const o = (out[name] ||= { boxes: [], area: 0, desc: m.ids.find((ob) => ob.userData.id === name)?.userData.desc });
+    o.boxes.push([pct(x0, IW), pct(y0, IH), pct(x1 + 1, IW), pct(y1 + 1, IH)]);
+    o.area = Math.round((o.area + area) * 10) / 10;
+  }
+  // r is the union, which the paint prompt uses to say where a thing is.
+  for (const o of Object.values(out)) o.r = [0, 1, 2, 3].map((j) => (j < 2 ? Math.min : Math.max)(...o.boxes.map((bx) => bx[j])));
+  return out;
+}
+
+function project(p, cam) {
+  const v = new THREE.Vector3(...p).project(cam);
+  return [Math.round((v.x + 1) * 500) / 10, Math.round((1 - v.y) * 500) / 10, v.z < 1];
+}
+
+function renderView(key) {
+  const m = model(isOpen(key));
+  const { cam, spot } = camera(key);
+  renderer.setRenderTarget(null);
+  renderer.render(m.scene, cam);
+  const png = renderer.domElement.toDataURL("image/png");
+  const hot = hotspots(m, cam, spot);
+  const descs = [...new Set(Object.keys(hot).map((id) => m.ids.find((o) => o.userData.id === id)?.userData.desc).filter(Boolean))];
+  const anchors = {};
+  for (const [name, a] of Object.entries(m.anchors)) anchors[name] = { feet: project(a.feet, cam), head: project(a.head, cam) };
+  return { png, hot, descs, anchors };
+}
+
+window.renderViews = (keys) => JSON.stringify(Object.fromEntries(keys.map((k) => [k, renderView(k)])));
+window.ready = true;
+
+const one = new URLSearchParams(location.search).get("view");
+if (one) { const r = renderView(one); document.body.insertAdjacentHTML("beforeend", `<pre>${JSON.stringify({ hot: r.hot, anchors: r.anchors }, null, 1)}</pre>`); }
+</script>
+</body>
+</html>

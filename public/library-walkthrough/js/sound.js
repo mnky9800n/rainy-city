@@ -7,17 +7,17 @@ const A = { on: true, mix: {}, music: null };
 // One profile per room. Values are 0-1 and scaled by LEVEL below.
 const MIXES = {
   outside: { rain: 1, cut: 16000, fountain: 1, hum: 0, fluor: 0, crt: 0, thunder: 1, life: 0 },
-  porch:   { rain: 0.8, cut: 7000, fountain: 0.3, hum: 0, fluor: 0, crt: 0, thunder: 0.9, life: 0 },
+  porch:   { rain: 0.8, cut: 7000, fountain: 0.3, hum: 0, fluor: 0, crt: 0, thunder: 0.9, life: 0, patter: 0.5 },
   lobby:   { rain: 0.25, cut: 1100, fountain: 0, hum: 0.8, fluor: 0.6, crt: 0, thunder: 0.5, life: 1 },
   desk:    { rain: 0.25, cut: 1100, fountain: 0, hum: 0.8, fluor: 0.5, crt: 1, thunder: 0.5, life: 1 },
-  hall:    { rain: 0.6, cut: 2600, fountain: 0.08, hum: 0.4, fluor: 0.3, crt: 0, thunder: 0.8, life: 0.6 },
+  hall:    { rain: 0.6, cut: 2600, fountain: 0.08, hum: 0.4, fluor: 0.3, crt: 0, thunder: 0.8, life: 0.6, patter: 0.15 },
   stacks:  { rain: 0.15, cut: 800, fountain: 0, hum: 1, fluor: 1, crt: 0, thunder: 0.4, life: 1 },
   news:    { rain: 0.3, cut: 1400, fountain: 0, hum: 0.7, fluor: 0.8, crt: 0.4, thunder: 0.5, life: 0.7 },
-  office:  { rain: 0.4, cut: 2200, fountain: 0.05, hum: 0.2, fluor: 0, crt: 0, thunder: 0.7, life: 0.3 },
-  reading: { rain: 0.5, cut: 3200, fountain: 0, hum: 0.3, fluor: 0, crt: 0, thunder: 0.7, life: 0.5 },
-  secret:  { rain: 0.45, cut: 1500, fountain: 0, hum: 0, fluor: 0, crt: 0, thunder: 0.5, life: 0 },
+  office:  { rain: 0.4, cut: 2200, fountain: 0.05, hum: 0.2, fluor: 0, crt: 0, thunder: 0.7, life: 0.3, patter: 0.15 },
+  reading: { rain: 0.5, cut: 3200, fountain: 0, hum: 0.3, fluor: 0, crt: 0, thunder: 0.7, life: 0.5, patter: 1 },
+  secret:  { rain: 0.45, cut: 1500, fountain: 0, hum: 0, fluor: 0, crt: 0, thunder: 0.5, life: 0, patter: 0.8 },
 };
-const LEVEL = { rain: 0.6, fountain: 0.22, hum: 0.35, fluor: 0.018, crt: 0.004 };
+const LEVEL = { rain: 0.6, fountain: 0.22, hum: 0.35, fluor: 0.018, crt: 0.004, patter: 0.5 };
 
 function audioStart() {
   if (A.ctx) return;
@@ -69,6 +69,19 @@ function audioStart() {
   const fan = ctx.createGain(); fan.gain.value = 6;
   loop(A.brown).connect(filt("bandpass", 320, 1.2)).connect(fan).connect(A.crt);
 
+  // Rain on glass overhead: hundreds of separate drops, each a tiny ringing
+  // tick, over a soft wash. Built once into a buffer and looped.
+  A.drops = buf((d) => {
+    const sr = ctx.sampleRate;
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.04;
+    for (let n = 0; n < 900; n++) {
+      const t0 = (Math.random() * d.length) | 0, f = 1400 + Math.random() * 4200, amp = 0.15 + Math.random() * 0.6;
+      const decay = (0.002 + Math.random() * 0.008) * sr;
+      for (let k = 0; k < decay * 5 && t0 + k < d.length; k++) d[t0 + k] += amp * Math.sin((2 * Math.PI * f * k) / sr) * Math.exp(-k / decay);
+    }
+  });
+  loop(A.drops).connect(filt("highpass", 700)).connect(bus("patter"));
+
   fetch("/thunder.mp3").then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b))
     .then((d) => (A.thunder = d)).catch(() => console.warn("thunder did not load"));
 
@@ -83,7 +96,7 @@ function mixTo(name) {
   A.mix = m;
   if (!A.ctx) return;
   const t = A.ctx.currentTime;
-  for (const k of ["rain", "fountain", "hum", "fluor", "crt"]) A[k].gain.setTargetAtTime(m[k] * LEVEL[k], t, 0.5);
+  for (const k of ["rain", "fountain", "hum", "fluor", "crt", "patter"]) A[k].gain.setTargetAtTime((m[k] || 0) * LEVEL[k], t, 0.5);
   A.rainLP.frequency.setTargetAtTime(m.cut, t, 0.5);
   if (A.music && A.music.room !== name) stopMusic();
 }

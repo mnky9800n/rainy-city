@@ -71,7 +71,7 @@ const act2_4 = () => dialog(S.done
 const key1 = () => dialog("You found the black book on the microfiche. Somebody left it in our return slot, five days into the rain.", [["What happened to it?", key2]]);
 const key2 = () => dialog("H. was head librarian then. She catalogued it and locked it in her safe, and as far as I know nobody has opened it since. The safe is in my office now.", [["Can I see it?", key3]]);
 const key3 = () => dialog("Here's the key. H. never told anyone the combination, but she wrote everything down somewhere. And don't touch my records.",
-  [["Thank you", () => { flag("key"); sfx.keys(); leave(); caption("Lisa's office key. The door is in the lobby, by the front doors."); }]]);
+  [["Thank you", () => { flag("key"); sfx.keys(); leave(); caption("Lisa's office key. The office is off the stair hall, the door marked STAFF."); }]]);
 
 const finale1 = () => dialog("You opened H.'s safe.", [["There's a map, and a second sacrifice", finale2]]);
 const finale2 = () => dialog("Read me the last page again.", [["“The second comes from the tower when the rain is thirty-two.”", finale3]]);
@@ -254,7 +254,7 @@ NOTE     Catalogued by H. Do not request.` },
 ];
 const FILES = {
   "README.TXT": "Staff terminal. Be kind to it, it's older than most of you.\nFIND to search, SHOW for a record, DIR and TYPE for files.\nL.",
-  "HOURS.TXT": "Monday to Saturday, 9 to 9.\nSunday closed. Closed means closed.\nL.",
+  "HOURS.TXT": "Open every day, 9 till late.\nLate means when I say so.\nL.",
   "MEMO_94.TXT": `22 Nov 1994. To all staff.
 
 The black book from the return slot is catalogued
@@ -279,11 +279,11 @@ const BBS = [
 
 function openTerminal() {
   sfx.crt();
-  const el = closeup(`<div class="crt"><div class="screen cli" id="scr"><pre id="out"></pre><form id="line"><span id="prompt"></span><input id="cmd" autocomplete="off" spellcheck="false"></form></div></div>`);
+  const el = closeup(`<div class="crt"><div class="screen cli" id="scr"><pre id="out"></pre><form id="line"><span id="prompt"></span><input id="cmd" type="text" name="rcpl-command" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other"></form></div></div>`);
   const out = el.querySelector("#out"), input = el.querySelector("#cmd"), prompt = el.querySelector("#prompt"), scr = el.querySelector("#scr");
   let mode = S.login ? "cmd" : "login";
   const print = (t) => { out.textContent += t + "\n"; scr.scrollTop = scr.scrollHeight; };
-  const setPrompt = () => { prompt.textContent = { login: "Password: ", cmd: "RCPL> ", bbs: "RAINNET> " }[mode]; input.type = mode === "login" ? "password" : "text"; };
+  const setPrompt = () => { prompt.textContent = { login: "Password: ", cmd: "RCPL> ", bbs: "RAINNET> " }[mode]; input.classList.toggle("masked", mode === "login"); };
   print("RCPL Staff Catalog 2.1\n(c) 1993 Rainy City Public Library\n");
   if (S.login) print("Logged in as STAFF. Type HELP for commands.\n");
   setPrompt();
@@ -440,6 +440,7 @@ function openFiche(year, month) {
 
 function officeDoor() {
   if (!S.key) { sfx.thud(0.4); caption("Locked. A little brass plate on the frosted glass says STAFF."); return; }
+  if (busy) return;
   sfx.door();
   go("office", "s");
 }
@@ -515,7 +516,17 @@ const LEDGER_LINES = ["Rain.", "Rain. Heavy all afternoon.", "Rain. Somebody lef
 
 function randomOf(a) { return a[(Math.random() * a.length) | 0]; }
 
+// The floor directory by the front doors. Once you've seen it, the Map
+// button works.
+function openDirectory() {
+  flag("map");
+  sfx.page();
+  openMap();
+  caption("You study the floor directory. Now you know where everything is. (The Map button works from here on.)", 7000);
+}
+
 const ACTIONS = {
+  directory: openDirectory,
   lisa: () => { if (!stage.querySelector(".dialog")) talkLisa(); },
   drawers: openDrawers,
   terminal: openTerminal,
@@ -577,7 +588,7 @@ const ACTIONS = {
       <div class="pin" style="left:70%;top:7%;transform:rotate(-4deg)"><b>LOST: GREY CAT</b><br>Answers to Dewey. Probably in the stacks.</div>
       <div class="pin" style="left:5%;top:52%;transform:rotate(2deg)"><b>RAINY CITY RADIO 99.7FM</b><br>Jennifer, weeknights, till late.</div>
       <div class="pin copy" style="left:37%;top:48%;transform:rotate(-6deg)"><b>HAVE YOU SEEN HOODED FIGURES NEAR BRIDGE STREET?</b><br>Call 555-0199</div>
-      <div class="pin" style="left:70%;top:55%;transform:rotate(3deg)"><b>HOURS</b><br>Mon&ndash;Sat 9&ndash;9<br>Sunday CLOSED</div>
+      <div class="pin" style="left:70%;top:55%;transform:rotate(3deg)"><b>HOURS</b><br>Every day, 9 till late.<br>Late means when Lisa says.</div>
     </div>`);
   },
   newBooks: () => {
@@ -621,7 +632,7 @@ function dial(n) {
 // ---------------------------------------------------------------------------
 // The reader survey.
 
-const SURVEY_INTRO = "Thanks for visiting after hours. Fill in this card and leave it at the desk, because Lisa reads every one of them.";
+const SURVEY_INTRO = "Thanks for visiting so late. Fill in this card and leave it at the desk, because Lisa reads every one of them.";
 const SURVEY = [
   { id: "reached", type: "radio", q: "How far did you get?", opts: ["Told Lisa about the tower (the end)", "Opened H.'s safe", "Read the Gazette and the microfiche", "Gave the Record back to Lisa", "Got partway and stopped"] },
   { id: "stuck", type: "text", q: "Where did you get stuck, if anywhere?" },

@@ -6,7 +6,7 @@
 // ---------------------------------------------------------------------------
 // State. Saved to localStorage so a reload doesn't send you back to the rain.
 
-const SAVE_KEY = "rcpl-after-hours-2";
+const SAVE_KEY = "rcpl-open-late-3";
 const FRESH = { spot: "plaza", face: "n" };
 let S = Object.assign({}, FRESH, JSON.parse(localStorage.getItem(SAVE_KEY) || "{}"));
 const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(S));
@@ -106,8 +106,7 @@ async function go(spot, face, how) {
   S.spot = spot;
   if (face) S.face = face;
   if (!how) sfx.steps(SPOTS[spot].mix === "outside" || SPOTS[spot].mix === "porch");
-  await arrive(how);
-  busy = false;
+  try { await arrive(how); } finally { busy = false; }
 }
 
 async function turn(dir) {
@@ -115,8 +114,7 @@ async function turn(dir) {
   busy = true;
   S.face = FACES[(FACES.indexOf(S.face) + dir + 4) % 4];
   sfx.turn();
-  await arrive("pan", dir);
-  busy = false;
+  try { await arrive("pan", dir); } finally { busy = false; }
 }
 
 // Redraw the current view in place, e.g. when the bookcase swings open.
@@ -259,22 +257,23 @@ function setInv() {
 // The floor plan, with a dot for you and an arrow for the way you face.
 
 function openMap() {
+  if (!S.map) { caption("You haven't found a map yet. Libraries usually keep one near the front door."); return; }
   const here = MAP.dots[S.spot] || MAP.dots[SPOTS[S.spot].mapAs];
   const upstairs = here && here.floor === "up";
   const rot = { n: 0, e: 90, s: 180, w: 270 }[S.face];
   const rooms = (floor) => MAP.rooms.filter((r) => r.floor === floor).map((r) => {
     const known = !r.hidden || r.hidden();
     return known ? `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" class="room${r.outside ? " out" : ""}"/>
-      <text x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 1.5}" class="rl">${r.name}</text>` : "";
+      <text x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 0.35}" class="rl">${r.name}</text>` : "";
   }).join("");
-  const dot = here ? `<g transform="translate(${here.x} ${here.y}) rotate(${rot})"><path d="M0,-4 L3,3 L0,1.5 L-3,3 Z" class="you"/></g>` : "";
+  const dot = here ? `<g transform="translate(${here.x} ${here.y}) rotate(${rot})"><path d="M0,-1.1 L0.8,0.8 L0,0.4 L-0.8,0.8 Z" class="you"/></g>` : "";
   closeup(`<div class="mapcard">
     <div class="maptitle">RAINY CITY PUBLIC LIBRARY &middot; FLOOR DIRECTORY</div>
     <div class="maps">
       <div><div class="floor">GROUND FLOOR</div>
-        <svg viewBox="-2 -14 104 82">${rooms("ground")}${upstairs ? "" : dot}<text x="50" y="66" class="n">N &uarr;</text></svg></div>
+        <svg viewBox="${MAP.view}">${rooms("ground")}${upstairs ? "" : dot}<text x="28" y="19.5" class="n">N &uarr;</text></svg></div>
       <div><div class="floor">UPPER FLOOR</div>
-        <svg viewBox="-2 -14 104 82">${rooms("up")}${upstairs ? dot : ""}</svg></div>
+        <svg viewBox="${MAP.view}">${rooms("up")}${upstairs ? dot : ""}</svg></div>
     </div>
     <div class="here">&#9650; You are here, facing ${{ n: "north", e: "east", s: "south", w: "west" }[S.face]}.</div>
   </div>`);
@@ -328,7 +327,7 @@ function openSurvey() {
     localStorage.setItem(SURVEY_KEY, JSON.stringify(out));
     return out;
   };
-  const asText = (a) => "Rainy City Public Library: After Hours. Reader survey\n" + new Date().toISOString().slice(0, 10) + "\n\n" +
+  const asText = (a) => "Rainy City Public Library: Open Late. Reader survey\n" + new Date().toISOString().slice(0, 10) + "\n\n" +
     SURVEY.map((x) => `${x.q}\n  ${Array.isArray(a[x.id]) ? a[x.id].join(", ") || "(none)" : a[x.id] || "(no answer)"}`).join("\n\n") + "\n";
   const note = (t) => (bg.querySelector("#saved").textContent = t);
   bg.querySelector("#sv-cancel").onclick = () => bg.remove();

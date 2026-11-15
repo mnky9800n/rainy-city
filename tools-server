@@ -39,7 +39,9 @@ createServer(async (req, res) => {
   const rel = normalize(url).replace(/^[/\\]+/, "");
   const top = rel.split(sep)[0];
 
-  if (!ALLOWED.includes(top)) {
+  // The 3D library scene imports three.js, and only three.js, from node_modules.
+  const three = rel.startsWith(join("node_modules", "three", "build") + sep);
+  if (!ALLOWED.includes(top) && !three) {
     return end(res, 403, `only ${ALLOWED.join(", ")} are served\n`);
   }
 
