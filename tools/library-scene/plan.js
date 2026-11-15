@@ -298,8 +298,28 @@ export function build(THREE, opts = {}) {
   for (let i = 0; i < 6; i++) { const z = -18 + i * 9, h = 7 + rnd() * 12; box([48, 0, z], [58, h, z + 7.5], cityMat(), "d:city", "low city buildings with a few lit windows"); }
   for (let i = 0; i < 5; i++) { const z = -18 + i * 10, h = 6 + rnd() * 8; box([-34, 0, z], [-24, h, z + 8], cityMat(), "d:city"); }
   // The radio tower, far off to the south.
-  cyl(14, 0, 170, 3.5, 75, std({ color: 0x40444c }), "tower", "tall lattice radio tower", 0.4, 4);
-  sphere(14, 75.5, 170, 0.9, M.redLight, "tower", "red light on top of the radio tower");
+  // Red and white, lit up at night, in the shape of the city sprite
+  // (textures/buildings/radio_tower.png): four splayed legs, a big white
+  // observation deck, a smaller one higher up, then the spire.
+  {
+    const red = std({ color: 0xd8401c, emissive: 0x6a1808 }), white = std({ color: 0xe8e8e8, emissive: 0x3a3a3a });
+    const desc = "tall red and white lattice broadcast tower, lit up red";
+    const frustum = (y0, h, r0, r1, mat) => { const m = cyl(14, y0, 170, r0, h, mat, "tower", desc, r1, 4); m.rotation.y = Math.PI / 4; };
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const leg = box([0, 0, 0], [1.6, 30, 1.6], red, "tower", desc);
+      leg.position.set(14 + dx * 5.5, 13, 170 + dz * 5.5);
+      leg.rotation.set(-dz * 0.24, 0, dx * 0.24);
+    }
+    frustum(8, 18, 6.0, 4.4, std({ color: 0x8a2410, emissive: 0x3a0c04, transparent: true, opacity: 0.6 }));
+    frustum(26, 3, 6.5, 6.5, white);
+    frustum(29, 19, 3.6, 2.0, red);
+    frustum(48, 2.2, 3.0, 3.0, white);
+    frustum(50.2, 12, 1.4, 0.8, red);
+    frustum(62.2, 2, 0.8, 0.7, white);
+    frustum(64.2, 12, 0.7, 0.08, red);
+    sphere(14, 76.5, 170, 0.9, M.redLight, "tower", "red light on top of the tower");
+    light(14, 30, 160, 0xff5a30, 30, 60);
+  }
 
   // ---- The building shell ----------------------------------------------------
   // Glass block, x 0..14.4, two floors, glazed on north, west and south.

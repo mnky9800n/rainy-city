@@ -30,9 +30,19 @@ TOUCH = [
     ("news_s", "paint_pre/news_s.png", "Replace the window on the right with a solid wall of tall bookshelves full of books."),
     ("secret_s", "paint_pre/secret_s.png", "Replace the rain-streaked window on the left with plain dark wood panelling."),
     ("lobby_e", "paint_pre/lobby_e.png", "Replace the dark window on the right, above the computer desk, with plain cream wall."),
+    # The radio tower, red and white like the city sprite. TOWER is filled in below.
+    ("plaza_s", "paint_pre/plaza_s.png", "TOWER"),
+    ("porch_s", "paint_pre/porch_s.png", "TOWER"),
+    ("office_s", "paint_pre/office_s.png", "TOWER Only the view through the window changes."),
+    ("reading_s", "paint_pre/reading_s.png", "TOWER Only the view through the glass changes."),
     ("stacks_e", "paint_pre/stacks_e.png", "Replace the window in the far wall, at the end of the hall, with more tall bookshelves full of books."),
 ]
 
+TOWER = ("Replace the distant radio tower on the skyline, in the middle of the view, with a tall lattice broadcast tower shaped like Tokyo Tower, "
+         "painted red-orange and white and lit up red against the rainy night: four legs splayed wide at the base, a big white observation deck about "
+         "a third of the way up, a smaller white deck higher up, then a thin red and white spire with a red light on top. Keep it far away, at the same "
+         "height and in the same place as the old tower.")
+TOUCH = [(v, src, p.replace("TOWER", TOWER)) for v, src, p in TOUCH]
 
 def edit(src, dst, prompt):
     cmd = ["curl", "-s", "-X", "POST", "https://api.openai.com/v1/images/edits",
