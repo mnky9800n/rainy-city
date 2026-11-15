@@ -8,7 +8,9 @@ import DraggableWindow from "../ui/DraggableWindow.jsx";
  * would run off the right edge, dragging with a mouse or a finger -- lives in
  * DraggableWindow now. This is just the contents.
  */
-const InfoPopup = ({ title, logoUrl, description, linkUrl, linkText, screenX, screenY, onClose }) => (
+// `links` is for the rare landmark with more than one place to send you; most
+// set a single linkUrl.
+const InfoPopup = ({ title, logoUrl, description, linkUrl, linkText, links, screenX, screenY, onClose }) => (
   <DraggableWindow
     title={title || "Info"}
     onClose={onClose}
@@ -31,11 +33,13 @@ const InfoPopup = ({ title, logoUrl, description, linkUrl, linkText, screenX, sc
       </div>
     )}
 
-    {linkUrl && (
-      <a href={linkUrl} target="_blank" rel="noopener noreferrer" className="os9-link">
-        {linkText || linkUrl}
-      </a>
-    )}
+    {(links ?? (linkUrl ? [{ url: linkUrl, text: linkText }] : [])).map(({ url, text }) => (
+      <div key={url}>
+        <a href={url} target="_blank" rel="noopener noreferrer" className="os9-link">
+          {text || url}
+        </a>
+      </div>
+    ))}
   </DraggableWindow>
 );
 

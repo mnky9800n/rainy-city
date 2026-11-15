@@ -88,8 +88,10 @@ export const buildingTypes = {
     popupContent: {
       title: "Rainy City Public Library",
       description: "Timber, glass and a card catalog Lisa refused to let the city digitise. Two floors of reading rooms lit warm against the weather, solar panels on the roof, and a plaza out front that nobody sits in because it is always raining. Also the home of Rainy City Publishing.",
-      linkUrl: "https://rainy-city.com/publishing",
-      linkText: "Rainy City Publishing →",
+      links: [
+        { url: "https://rainy-city.com/publishing", text: "Rainy City Publishing →" },
+        { url: "https://rainy-city.com/library-walkthrough/", text: "Walk through it after hours →" },
+      ],
     },
   },
 };

@@ -29,9 +29,9 @@ export const buildingCatalog = ENTRIES
       // Building sprites are transparent PNGs of a whole building. Cropping one
       // to fill a square would just show a slice of wall.
       fit: "contain",
-      links: popup.linkUrl
+      links: popup.links ?? (popup.linkUrl
         ? [{ url: popup.linkUrl, text: popup.linkText ?? popup.linkUrl }]
-        : [],
+        : []),
     };
   });
 
