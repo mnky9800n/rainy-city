@@ -4,7 +4,8 @@
 // story.js says what happens when you click it.
 
 // ---------------------------------------------------------------------------
-// State. Saved to localStorage so a reload doesn't send you back to the rain.
+// State. Saved to localStorage so a reload keeps what you've found and
+// solved, but every visit starts out on the plaza in the rain.
 
 const SAVE_KEY = "rcpl-open-late-3";
 const FRESH = { spot: "plaza", face: "n" };
@@ -351,8 +352,7 @@ function boot() {
   document.getElementById("btn-restart").onclick = () => {
     S = Object.assign({}, FRESH); save(); setInv(); stopMusic(); go("plaza", "n", "slow");
   };
-  if (!VIEWS[viewKey()]) Object.assign(S, FRESH);
-  if (SPOTS[S.spot].fixed && SPOTS[S.spot].leave) [S.spot, S.face] = SPOTS[S.spot].leave;
+  Object.assign(S, FRESH);
   loadImg(val(view().img)).then((im) => im && g.drawImage(im, 0, 0));
   setInv();
   mixTo(SPOTS[S.spot].mix);

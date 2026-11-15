@@ -415,6 +415,12 @@ export function build(THREE, opts = {}) {
   // Circulation desk, Lisa's computer on it.
   box([8.4, G, 4.2], [12.6, G + 1.05, 5.2], M.wood, "desk", "long wooden circulation desk");
   box([8.3, G + 1.05, 4.15], [12.7, G + 1.1, 5.25], M.darkwood, "desk");
+  // Short returns at both ends make it a U, so Lisa stands inside the desk
+  // and it hides her from the side as well as from the front.
+  for (const [x0, x1] of [[8.4, 9.0], [12.0, 12.6]]) {
+    box([x0, G, 3.0], [x1, G + 1.05, 4.2], M.wood, "desk");
+    box([x0 - 0.1, G + 1.05, 2.95], [x1 + 0.1, G + 1.1, 4.2], M.darkwood, "desk");
+  }
   box([11.5, G + 1.1, 4.4], [11.95, G + 1.5, 4.85], M.beige, "deskmac", "beige early-1990s all-in-one computer");
   box([9.0, G + 1.1, 4.7], [9.15, G + 1.25, 4.85], M.black, "stamp", "date stamp");
   // Staff terminal desk on the east wall, beside the opening to the great hall.

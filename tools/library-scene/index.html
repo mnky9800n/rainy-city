@@ -112,6 +112,34 @@ function project(p, cam) {
   return [Math.round((v.x + 1) * 500) / 10, Math.round((1 - v.y) * 500) / 10, v.z < 1];
 }
 
+// Lisa isn't in the model; her photograph is pasted in later. This pass draws
+// a stand-in card where she stands, facing the camera, white on black, with
+// everything else in the scene hiding it. What's left white is the part of
+// her this camera can see: behind the desk she's cut at the waist, and in a
+// view that can't see her at all the mask is black.
+function lisaMask(m, cam) {
+  const a = m.anchors.lisa, h = a.head[1] - a.feet[1];
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(1.4, h + 0.1), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+  card.position.set(a.feet[0], a.feet[1] + h / 2, a.feet[2]);
+  card.rotation.y = Math.atan2(cam.position.x - a.feet[0], cam.position.z - a.feet[2]);
+  const saved = new Map(), black = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
+  m.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    saved.set(o, [o.material, o.visible]);
+    if (o.material.transparent || o.userData.portal !== undefined) o.visible = false;
+    o.material = black;
+  });
+  const bg = m.scene.background;
+  m.scene.background = new THREE.Color(0, 0, 0);
+  m.scene.add(card);
+  renderer.render(m.scene, cam);
+  const png = renderer.domElement.toDataURL("image/png");
+  m.scene.remove(card);
+  m.scene.background = bg;
+  for (const [o, [mat, vis]] of saved) { o.material = mat; o.visible = vis; }
+  return png;
+}
+
 function renderView(key) {
   const m = model(isOpen(key));
   const { cam, spot } = camera(key);
@@ -122,7 +150,7 @@ function renderView(key) {
   const descs = [...new Set(Object.keys(hot).map((id) => m.ids.find((o) => o.userData.id === id)?.userData.desc).filter(Boolean))];
   const anchors = {};
   for (const [name, a] of Object.entries(m.anchors)) anchors[name] = { feet: project(a.feet, cam), head: project(a.head, cam) };
-  return { png, hot, descs, anchors };
+  return { png, hot, descs, anchors, lisa: lisaMask(m, cam) };
 }
 
 window.renderViews = (keys) => JSON.stringify(Object.fromEntries(keys.map((k) => [k, renderView(k)])));

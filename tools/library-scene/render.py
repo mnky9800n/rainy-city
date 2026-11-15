@@ -8,7 +8,8 @@ Drives tools/library-scene/index.html through ./shoot (headless Chrome), a few
 views per call, and writes OUT_DIR/<view>.png and OUT_DIR/views.json. The JSON
 holds, per view, the screen box of every clickable thing (percent of the
 frame), the descriptions of what's visible (for the paint prompt), and where
-Lisa's feet and head land.
+Lisa's feet and head are. OUT_DIR/<view>_lisa.png masks the part of her the
+camera can see.
 """
 import base64, json, os, subprocess, sys, tempfile
 
@@ -45,6 +46,8 @@ def main():
         for k, v in render(batch).items():
             with open(os.path.join(out_dir, k + ".png"), "wb") as f:
                 f.write(base64.b64decode(v.pop("png").split(",", 1)[1]))
+            with open(os.path.join(out_dir, k + "_lisa.png"), "wb") as f:
+                f.write(base64.b64decode(v.pop("lisa").split(",", 1)[1]))
             meta[k] = v
             print(k, len(v["hot"]), "hotspots")
     json.dump(meta, open(meta_path, "w"), indent=1)

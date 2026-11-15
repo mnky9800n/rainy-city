@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Composite Lisa's photograph into the lobby and her close-up, the way 1990s
 CD-ROM games put filmed actors into rendered rooms, cut the close-ups from
-their wider paintings, then dither every view into the game.
+their wider paintings, then dither every view into the game. She appears in
+every view that can see her desk, masked by whatever stands in front of her.
 
     WORK=/some/dir python3 tools/library-scene/composite.py public/library-walkthrough/img
 
 Needs WORK/cut/lisa_cut.png: public/characters/lisa.jpg with the background
 removed (rembg does it).
 """
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageChops, ImageEnhance, ImageFilter
 import json, os, sys
 S = os.environ['WORK']   # holds grey/, paint/, cut/lisa_cut.png; writes final/
 O = sys.argv[1]
@@ -28,19 +29,23 @@ CROP = {
     'bookcase': ('stacks_n', [34.4, 35.2, 65.7, 66.4]),
     'bookcase_open': ('stacks_n_open', [34.4, 35.2, 65.7, 66.4]),
 }
-a = meta['lobby_n']['anchors']['lisa']
-LISA = {'head': a['head'][1], 'feet': a['feet'][1], 'x': a['head'][0], 'desk': meta['lobby_n']['hot']['desk']['r'][1]}
-
-def place(im, head, feet, x, desk):
-    # Scale her from her anchors (percent of the frame) and cut her off at the
-    # top edge of the desk she stands behind.
+def place(im, a, mask):
+    # Scale her from her anchors (percent of the frame) and show only the part
+    # the model says this camera can see (render.py's <view>_lisa.png): the
+    # desk, a bookcase or a door frame in front of her hides the rest.
     im = im.convert('RGBA'); W, H = im.size
-    head, feet, desk, cx = head / 100 * H, feet / 100 * H, desk / 100 * H, x / 100 * W
+    head, feet, cx = a['head'][1] / 100 * H, a['feet'][1] / 100 * H, a['head'][0] / 100 * W
     s = (feet - head) / cut.height
-    fig = cut.resize((round(cut.width * s), round(cut.height * s)), Image.LANCZOS)
-    fig = fig.crop((0, 0, fig.width, max(0, round(desk - head))))
-    im.alpha_composite(fig, (round(cx - fig.width / 2), round(head)))
+    fig = cut.resize((max(1, round(cut.width * s)), max(1, round(cut.height * s))), Image.LANCZOS)
+    x0, y0 = round(cx - fig.width / 2), round(head)
+    m = mask.resize((W, H)).crop((x0, y0, x0 + fig.width, y0 + fig.height))
+    fig.putalpha(ImageChops.multiply(fig.getchannel('A'), m))
+    im.alpha_composite(fig, (x0, y0)) if x0 >= 0 and y0 >= 0 else im.paste(fig, (x0, y0), fig)
     return im.convert('RGB')
+
+def mask_of(view):
+    m = Image.open(f'{S}/grey/{view}_lisa.png').convert('L').point(lambda v: 255 if v > 128 else 0)
+    return m if m.getbbox() else None
 
 def save(k, im):
     im.save(f'{S}/final/{k}.png')
@@ -49,12 +54,17 @@ def save(k, im):
 os.makedirs(f'{S}/final', exist_ok=True)
 for k in meta:
     if k in CROP: continue
-    im = Image.open(f'{S}/paint/{k}.png')
-    save(k, place(im, **LISA) if k == 'lobby_n' else im.convert('RGB'))
-for k, (src, (x0, y0, x1, y1)) in CROP.items():
+    im, m = Image.open(f'{S}/paint/{k}.png'), mask_of(k)
+    save(k, place(im, meta[k]['anchors']['lisa'], m) if m else im.convert('RGB'))
+for k, (src, box) in CROP.items():
     im = Image.open(f'{S}/paint/{src}.png'); W, H = im.size
-    im = im.crop((round(x0 * W / 100), round(y0 * H / 100), round(x1 * W / 100), round(y1 * H / 100))).resize((W, H), Image.LANCZOS)
+    px = (round(box[0] * W / 100), round(box[1] * H / 100), round(box[2] * W / 100), round(box[3] * H / 100))
+    im = im.crop(px).resize((W, H), Image.LANCZOS)
     if k == 'lisa':
-        X = lambda v: (v - x0) / (x1 - x0) * 100; Y = lambda v: (v - y0) / (y1 - y0) * 100
-        im = place(im, Y(LISA['head']), Y(LISA['feet']), X(LISA['x']), Y(LISA['desk']))
+        # Her close-up is cut from the lobby view, so carry her anchors and
+        # mask through the same crop.
+        X = lambda v: (v - box[0]) / (box[2] - box[0]) * 100; Y = lambda v: (v - box[1]) / (box[3] - box[1]) * 100
+        a = meta[src]['anchors']['lisa']
+        a = {'head': [X(a['head'][0]), Y(a['head'][1])], 'feet': [X(a['feet'][0]), Y(a['feet'][1])]}
+        im = place(im, a, mask_of(src).resize((W, H)).crop(px).resize((W, H)))
     save(k, im.convert('RGB'))
