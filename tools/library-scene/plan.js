@@ -9,16 +9,18 @@
 // Units are metres. x runs east, z runs south (so north is -z), y is up.
 // The building sits on a 0.9 m plinth: ground floor at G, upper floor at U.
 //
-//   x: 0      6.6       14.4      22.2      30
-//      | hall  | lobby   | stacks  | period- |      z = 0   (north wall)
-//      |       |         |         | icals   |
-//      |-------|         |         |         |      z = 7.8
-//      |office |  rest-  |         |         |
-//      |  |WC  |  rooms  |         |         |      z = 12  (south facade)
+//   x: 0      6.6       14.4                30
+//      | stair | lobby   | great hall:         |      z = 0   (north wall)
+//      | hall    (open)  | stacks, tables,     |
+//      |-------|         | periodicals, under  |      z = 7.8
+//      |office |  rest-  | a long skylight     |
+//      |  |WC  |  rooms  |                     |      z = 12  (south facade)
 //                 [porch]
 //                 [steps]
 //                 plaza, fountain at (10.5, 23)
 //
+// Upstairs, the reading room fills the glass wing and has a balcony over the
+// great hall, which is one tall room open to the roof.
 // The secret room is behind the stacks' north wall, z -3.4 to 0.
 
 export const G = 0.9;
@@ -100,7 +102,7 @@ export function build(THREE, opts = {}) {
     directory: () => tex(512, 360, (g) => {
       // The floor directory sign in the lobby is the plan itself.
       g.fillStyle = "#f3efe2"; g.fillRect(0, 0, 512, 360); g.strokeStyle = "#2c3e50"; g.lineWidth = 4;
-      const R = [[0, 0, 22, 26], [0, 26, 11, 14], [22, 0, 26, 40], [48, 0, 26, 40], [74, 0, 26, 40]];
+      const R = [[0, 0, 22, 26], [0, 26, 11, 14], [22, 0, 26, 40], [48, 0, 52, 40]];
       for (const [x, y, w, h] of R) g.strokeRect(20 + x * 4.7, 60 + y * 5.6, w * 4.7, h * 5.6);
       g.fillStyle = "#2c3e50"; g.font = "bold 26px Georgia"; g.fillText("FLOOR DIRECTORY", 140, 40);
       g.fillStyle = "#c8443a"; g.beginPath(); g.arc(20 + 35 * 4.7, 60 + 30 * 5.6, 8, 0, 7); g.fill();
@@ -204,13 +206,36 @@ export function build(THREE, opts = {}) {
     }
   }
   // A shelving unit running along z, books on both long faces.
-  function shelfZ(x, z0, z1, h = 2.2, d = 0.45, books = T.books) {
-    const t = books(); t.repeat.set((z1 - z0) / 1.6, 1);
+  function shelfZ(x, z0, z1, h = 2.2, d = 0.45, books = T.books, y = G, id = "shelves", desc = "honey oak library shelving packed with colourful books") {
+    const t = books(); t.repeat.set((z1 - z0) / 1.6, h / 2.2);
     const bm = std({ map: t });
     const g = new THREE.BoxGeometry(d, h, z1 - z0);
-    const m = new THREE.Mesh(g, [bm, bm, M.metal, M.metal, M.metal, M.metal]);
-    m.position.set(x, G + h / 2, (z0 + z1) / 2);
-    return add(m, "shelves", "tall beige metal library shelving packed with colourful books");
+    const m = new THREE.Mesh(g, [bm, bm, M.wood, M.wood, M.wood, M.wood]);
+    m.position.set(x, y + h / 2, (z0 + z1) / 2);
+    return add(m, id, desc);
+  }
+  // A table with legs, and wooden chairs pulled up to its long sides.
+  function table(x0, z0, x1, z1, y, id, desc, chairs = true) {
+    box([x0, y + 0.72, z0], [x1, y + 0.77, z1], M.wood, id, desc);
+    for (const [x, z] of [[x0 + 0.1, z0 + 0.1], [x1 - 0.1, z0 + 0.1], [x0 + 0.1, z1 - 0.1], [x1 - 0.1, z1 - 0.1]]) box([x - 0.04, y, z - 0.04], [x + 0.04, y + 0.72, z + 0.04], M.wood, id);
+    if (!chairs) return;
+    for (let x = x0 + 0.6; x < x1 - 0.3; x += 1.0) { chair(x, z0 - 0.35, y, -1); chair(x, z1 + 0.35, y, 1); }
+  }
+  function chair(x, z, y, side) {
+    box([x - 0.22, y + 0.44, z - 0.22], [x + 0.22, y + 0.48, z + 0.22], M.wood, "d:chairs", "wooden library chairs");
+    box([x - 0.22, y + 0.48, z + side * 0.2 - 0.03], [x + 0.22, y + 0.95, z + side * 0.2 + 0.03], M.wood, "d:chairs");
+    for (const dx of [-0.19, 0.19]) for (const dz of [-0.19, 0.19]) box([x + dx - 0.02, y, z + dz - 0.02], [x + dx + 0.02, y + 0.44, z + dz + 0.02], M.darkwood, "d:chairs");
+  }
+  // A white glass globe hanging on a rod from the ceiling at `top`.
+  function pendant(x, z, top, y) {
+    box([x - 0.01, y, z - 0.01], [x + 0.01, top, z + 0.01], M.black);
+    sphere(x, y - 0.2, z, 0.2, M.globe, "d:pendants", "white glass globe pendant lamps glowing warm");
+    light(x, y - 0.5, z, 0xffe2b0, 2.4, 9);
+  }
+  function plant(x, z, y = G, s = 1) {
+    cyl(x, y, z, 0.28 * s, 0.5 * s, M.pot, "d:plant", "big leafy potted plant", 0.34 * s);
+    sphere(x, y + 1.0 * s, z, 0.6 * s, M.leaf, "d:plant");
+    sphere(x + 0.2 * s, y + 1.5 * s, z - 0.1, 0.42 * s, M.leaf, "d:plant");
   }
   function shelfX(z, x0, x1, h = 2.2, d = 0.4, books = T.books, id = "shelves", desc = "bookshelf packed with books", y = G) {
     const t = books(); t.repeat.set((x1 - x0) / 1.6, 1);
@@ -220,7 +245,6 @@ export function build(THREE, opts = {}) {
     return add(m, id, desc);
   }
   const floor = (x0, z0, x1, z1, y, mat) => box([x0, y - 0.15, z0], [x1, y, z1], mat);
-  const fluorescent = (x, z, y) => { box([x - 0.6, y - 0.03, z - 0.3], [x + 0.6, y, z + 0.3], M.tube); light(x, y - 1.0, z, 0xf4f4ff, 1.6, 7); };
   const lamppost = (x, z, id = "lamppost") => {
     cyl(x, 0, z, 0.08, 3.6, M.black, id, "black lamp post");
     sphere(x, 3.85, z, 0.28, M.lampGlow, id, "glowing globe lamp");
@@ -303,41 +327,68 @@ export function build(THREE, opts = {}) {
   // Upper floor slab and the stair hole.
   box([0, U - 0.25, 1.9], [14.4, U, 12], M.plasterDark);
   box([5.8, U - 0.25, 0], [14.4, U, 1.9], M.plasterDark);
-  // Roof over the glass block, with a long skylight.
-  box([0, U + 3.3, 0], [14.4, U + 3.5, 5.4], M.plasterDark);
-  box([0, U + 3.3, 7.4], [14.4, U + 3.5, 12], M.plasterDark);
-  box([0, U + 3.3, 5.4], [1.2, U + 3.5, 7.4], M.plasterDark); box([13.2, U + 3.3, 5.4], [14.4, U + 3.5, 7.4], M.plasterDark);
-  box([1.2, U + 3.42, 5.4], [13.2, U + 3.46, 7.4], M.glass, "skylight", "long glass skylight with rain running on it");
-  for (let x = 1.2; x <= 13.21; x += 1.2) box([x - 0.03, U + 3.36, 5.4], [x + 0.03, U + 3.5, 7.4], M.black, "skylight");
+  // Materials added here, after the city, so the city's random heights stay
+  // the same as in the stills already painted.
+  M.carpet = (rx, ry) => { const t = tex(128, 128, (g) => {
+    g.fillStyle = "#3e4a5a"; g.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 260; i++) { g.fillStyle = pick(["#566478", "#2f3846", "#7a5a3a", "#4a5868"]); g.fillRect(rnd() * 128, rnd() * 128, 3 + rnd() * 6, 1.5); }
+  }); t.repeat.set(rx, ry); return std({ map: t }); };
+  M.planks = (rx, ry) => { const t = tex(256, 128, (g) => {
+    for (let j = 0; j < 8; j++) { let x = -rnd() * 128; while (x < 256) { const w = 80 + rnd() * 90; g.fillStyle = pick(["#b07a42", "#a06c38", "#c08a4e", "#9a6634"]); g.fillRect(x, j * 16, w, 16); g.fillStyle = "rgba(40,20,5,.4)"; g.fillRect(x, j * 16, 1.5, 16); x += w; } g.fillRect(0, j * 16, 256, 1); }
+  }); t.repeat.set(rx, ry); return std({ map: t }); };
+  M.ceilwood = (rx, ry) => { const t = tex(128, 64, (g) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? "#a8702e" : "#b98040"; g.fillRect(i * 16, 0, 13, 64); g.fillStyle = "#2a1a0c"; g.fillRect(i * 16 + 13, 0, 3, 64); } }); t.repeat.set(rx, ry); return std({ map: t }); };
+  M.cream = std({ color: 0xe6dcc4 });
+  M.globe = new THREE.MeshBasicMaterial({ color: 0xfff0d0 });
+  M.leaf = std({ color: 0x3f6a34 });
+  M.pot = std({ color: 0x9a5a3a });
 
-  // Timber block, x 14.4..30, one tall storey; the stacks ceiling is at G+3.6.
+  // Roof over the glass block, solar panels on top as in the city sprite.
+  box([0, U + 3.3, 0], [14.4, U + 3.5, 12], M.plasterDark);
+  for (let x = 1; x < 7; x += 1.5) box([x, U + 3.5, 2], [x + 1.3, U + 3.6, 10], M.black);
+
+  // Timber block, x 14.4..30: the great hall, one tall room open to the roof,
+  // with a long skylight down the middle as in the city sprite.
+  const HT = 8.95;
   const slatsOut = (rx) => { const t = T.slats(); t.repeat.set(rx, 1); return std({ map: t }); };
   box([14.4, 0, 11.9], [30, 9, 12.2], slatsOut(20), "d:timber", "tall wall of vertical timber slats");
   box([30, 0, -4.8], [30.3, 9, 12.2], slatsOut(20));
   box([14.4, 0, -5.0], [30.3, 9, -4.8], slatsOut(20));
   box([12.6, 0, 12], [14.4, 9, 14.4], slatsOut(3), "d:timber", "tall wall of vertical timber slats");      // the corner that comes forward at the porch
-  box([14.4, 9, -5.0], [30.3, 9.2, 12.2], M.plasterDark);
+  box([14.4, HT, -5.0], [30.3, 9.2, 4.2], M.ceilwood(16, 6));
+  box([14.4, HT, 7.8], [30.3, 9.2, 12.2], M.ceilwood(16, 4));
+  box([14.4, HT, 4.2], [15.6, 9.2, 7.8], M.ceilwood(1, 2)); box([28.8, HT, 4.2], [30.3, 9.2, 7.8], M.ceilwood(1, 2));
+  box([15.6, 9.1, 4.2], [28.8, 9.14, 7.8], M.glass, "skylight", "long glass skylight running the length of the ceiling, rain running down it");
+  for (let x = 15.6; x <= 28.81; x += 1.2) box([x - 0.04, 8.9, 4.2], [x + 0.04, 9.2, 7.8], M.black, "skylight");
   // The after-hours book return, in the timber corner beside the doors.
   box([12.55, G + 0.95, 12.9], [12.6, G + 1.25, 13.7], M.brass, "returnslot", "brass after-hours book return slot with a hinged flap");
   box([12.5, G + 1.5, 13.2], [12.6, G + 1.6, 13.4], M.lampGlow, "returnslot");
-  wallZ(14.4, 0, 12, G, U, M.plaster, [[5, 7, G, G + 2.6]]);        // lobby | stacks
-  box([14.3, U, 0], [14.5, 9, 12], slatsOut(8));                     // above it, the timber wall the reading room sees
-  wallZ(22.2, 0, 12, G, U, M.plaster, [[5, 7, G, G + 2.6]]);        // stacks | periodicals
-  wallX(0, 14.4, 30, G, U, M.plaster, [[17.4, 19.2, G, G + 2.4], [23, 29, G + 2.4, G + 3.2]]);  // north wall: secret door, periodicals clerestory
-  curtain("x", 0, 23, 29, G + 2.4, G + 3.2, 1.5);
-  wallX(12, 14.4, 30, G, U, M.plaster);
-  floor(14.4, 0, 30, 12, G, tiled(T.tiles, 26, 20));
-  box([14.4, U, 0], [30, U + 0.05, 12], M.ceiling);
+  // The wall between the wings: a wide opening from the lobby, and above it the
+  // reading room's balcony looking down into the great hall.
+  wallZ(14.4, 0, 12, G, U, M.cream, [[2.0, 9.4, G, G + 3.2]]);
+  wallZ(14.4, 0, 12, U, HT, M.cream, [[2.0, 10.0, U, U + 3.3]]);
+  wallX(0, 14.4, 30, G, HT, M.cream, [[17.4, 19.2, G, G + 2.4]]);   // north wall, the secret door behind the oak bookcase
+  wallX(12, 14.4, 30, G, HT, M.cream);
+  wallZ(29.95, 0, 12, G, HT, M.cream, [], 0.1);
+  floor(14.4, 0, 30, 12, G, M.planks(10, 16));
 
   // ---- Lobby -------------------------------------------------------------------
-  floor(6.6, 0, 14.4, 12, G, tiled(T.tiles, 13, 20));
-  floor(0, 0, 6.6, 7.8, G, tiled(T.tiles, 11, 13));
-  box([0, U - 0.3, 0], [14.4, U - 0.25, 12], M.ceiling);
-  for (const [x, z] of [[8.6, 2.5], [12.4, 2.5], [8.6, 6.5], [12.4, 6.5], [8.6, 10], [12.4, 10], [3.3, 3.8], [3.3, 6.5]]) fluorescent(x, z, U - 0.3);
-  // West wall: the opening to the stair hall, and the card catalog against the
-  // stretch of wall that backs onto the office and restrooms.
-  wallZ(6.6, 0, 7.8, G, U - 0.3, M.plaster, [[5.4, 7.6, G, G + 2.7]]);
-  wallZ(6.6, 7.8, 12, G, U - 0.3, M.plaster);
+  floor(6.6, 0, 14.4, 12, G, M.carpet(10, 14));
+  floor(0, 0, 6.6, 7.8, G, M.carpet(8, 9));
+  // Warm slatted timber ceiling, open over the stairs.
+  box([5.8, U - 0.3, 0], [14.4, U - 0.25, 12], M.ceilwood(12, 6));
+  box([0, U - 0.3, 1.9], [5.8, U - 0.25, 12], M.ceilwood(8, 5));
+  for (const [x, z] of [[8.4, 2.6], [12.6, 2.6], [8.4, 5.6], [12.6, 5.6], [1.6, 4.0], [1.6, 6.6]]) pendant(x, z, U - 0.3, U - 0.7);
+  // West side opens wide onto the stair hall. The card catalog stands against
+  // the stretch of wall that backs onto the office and restrooms.
+  wallZ(6.6, 0, 7.8, G, U - 0.3, M.cream, [[1.0, 7.6, G, G + 3.0]]);
+  wallZ(6.6, 7.8, 12, G, U - 0.3, M.cream);
+  // Bookshelves along the glass behind the desk, rain on the glass above them.
+  shelfX(0.35, 6.8, 14.2, 2.4, 0.45, T.books, "d:deskshelves", "tall honey oak bookshelves packed with books along the wall behind the desk", G);
+  plant(13.75, 1.4); plant(7.2, 1.3, G, 0.9);
+  // A round table of staff picks, face out, in front of the desk.
+  cyl(8.3, G, 6.4, 0.6, 0.75, M.wood, "d:picks", "round wooden display table of staff-pick books standing face out");
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; box([8.3 + Math.cos(a) * 0.38 - 0.1, G + 0.75, 6.4 + Math.sin(a) * 0.38 - 0.1], [8.3 + Math.cos(a) * 0.38 + 0.1, G + 1.03, 6.4 + Math.sin(a) * 0.38 + 0.1], std({ color: pick([0xb33a3a, 0x2c4a6e, 0xc49a3a, 0x3c6b3a, 0xe8e0c8]) }), "d:picks"); }
+  box([12.9, G, 3.4], [13.8, G + 1.0, 4.0], M.wood, "d:returns", "wooden book trolley of returned books");
   { const t = T.drawers(); t.repeat.set(3, 1); const dm = std({ map: t });
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.4, 3.6), [dm, M.wood, M.wood, M.wood, M.wood, M.wood]);
     m.position.set(7.0, G + 0.7, 9.8); add(m, "catalog", "a long run of honey-coloured wooden card catalog cabinets with dozens of small brass-handled drawers"); }
@@ -346,12 +397,11 @@ export function build(THREE, opts = {}) {
   box([8.3, G + 1.05, 4.15], [12.7, G + 1.1, 5.25], M.darkwood, "desk");
   box([11.5, G + 1.1, 4.4], [11.95, G + 1.5, 4.85], M.beige, "deskmac", "beige early-1990s all-in-one computer");
   box([9.0, G + 1.1, 4.7], [9.15, G + 1.25, 4.85], M.black, "stamp", "date stamp");
-  box([8.6, G, 1.0], [12.4, G + 1.1, 1.4], M.wood);                 // low shelf against the north glass behind the desk
-  // Staff terminal desk on the east wall, beside the opening to the stacks.
-  box([13.3, G, 8.4], [14.3, G + 0.75, 10.4], M.wood, "terminal", "wooden staff desk");
-  box([13.55, G + 0.75, 9.1], [14.05, G + 1.2, 9.6], M.beige, "terminal", "beige compact early-1990s computer facing into the room, dark screen");
-  box([13.52, G + 0.83, 9.17], [13.54, G + 1.13, 9.53], M.screen, "terminal");
-  box([13.0, G + 0.75, 9.0], [13.25, G + 0.78, 9.7], M.beige, "terminal");
+  // Staff terminal desk on the east wall, beside the opening to the great hall.
+  box([13.3, G, 9.8], [14.3, G + 0.75, 11.4], M.wood, "terminal", "wooden staff desk");
+  box([13.55, G + 0.75, 10.35], [14.05, G + 1.2, 10.85], M.beige, "terminal", "beige compact early-1990s computer facing into the room, dark screen");
+  box([13.52, G + 0.83, 10.42], [13.54, G + 1.13, 10.78], M.screen, "terminal");
+  box([13.0, G + 0.75, 10.25], [13.25, G + 0.78, 10.95], M.beige, "terminal");
   // South wall panels: the floor directory and the notice board.
   { const m = box([7.2, G + 1.0, 11.66], [8.5, G + 1.95, 11.69], std({ map: T.directory() }), "directory", "framed floor directory plan of the library");
     m.rotation.y = Math.PI; }
@@ -360,15 +410,16 @@ export function build(THREE, opts = {}) {
   portal([9.6, G, 12.05], [11.4, G + 2.5, 12.3], "lobby:n", "porch");
   portal([7.6, 0, 14.5], [13.4, G + 0.2, 17.0], "plaza:s", "porch");
   portal([7.6, 0, 11.0], [13.4, G + 3.6, 17.0], "porch:n", "plaza");
-  portal([6.5, G, 5.4], [6.7, G + 2.7, 7.6], "hall:w", "lobby");
-  portal([14.3, G, 5], [14.5, G + 2.6, 7], "stacks:e", "lobby");
+  portal([6.5, G, 3.4], [6.7, G + 2.7, 7.4], "hall:w", "lobby");
+  portal([14.3, G, 4.6], [14.5, G + 2.8, 8.6], "stacks:e", "lobby");
 
   // ---- Stair hall ------------------------------------------------------------
   // Stairs along the north glass, rising to the west.
   for (let i = 0; i < 18; i++) {
     const x1 = 5.8 - i * 0.29;
-    box([x1 - 0.29, G, 0.35], [x1, G + (i + 1) * 0.2, 1.85], M.wood, "stairs", "open timber staircase rising along the glass");
+    box([x1 - 0.29, G + (i + 1) * 0.2 - 0.06, 0.35], [x1, G + (i + 1) * 0.2, 1.85], M.wood, "stairs", "open timber staircase rising along the glass, open risers");
   }
+  for (const z of [0.35, 1.85]) { const s = box([0, 0, 0], [6.4, 0.14, 0.06], M.wood, "stairs"); s.position.set(3.2, G + 1.6, z); s.rotation.z = -Math.atan2(3.6, 5.22); }
   box([0.3, U - 0.25, 0.35], [0.6, U, 1.85], M.wood, "stairs");
   box([0.6, G + 0.9, 1.85], [5.8, G + 1.0, 1.9], M.wood, "stairs");
   // West glass: the new books display in front of it.
@@ -383,7 +434,7 @@ export function build(THREE, opts = {}) {
   box([3.05, G + 0.5, 7.45], [3.55, G + 1.0, 7.7], std({ color: 0xb8bcc0 }), "drink", "stainless steel drinking fountain");
   portal([0.6, G, 7.5], [1.6, G + 2.1, 7.7], "office:s", "hall");
   portal([0.5, G + 0.5, 0.3], [5.9, U, 1.9], "reading:e", "hall");
-  portal([6.5, G, 5.4], [6.7, G + 2.7, 7.6], "lobby:e", "hall");
+  portal([6.5, G, 2.4], [6.7, G + 2.7, 7.4], "lobby:e", "hall");
 
   // ---- Lisa's office -----------------------------------------------------------
   floor(0, 7.8, 4.6, 12, G, tiled(T.tiles, 8, 7));
@@ -410,8 +461,18 @@ export function build(THREE, opts = {}) {
   light(2.3, U - 0.6, 9.9, 0xffe8c0, 2, 7);
 
   // ---- Stacks -----------------------------------------------------------------
-  for (let x = 14.4; x < 22.2; x += 2.6) for (let z = 1.5; z < 12; z += 4) fluorescent(x + 1.3, z, U - 0.05);
-  for (const x of [15.2, 16.6, 20.0, 21.4]) { shelfZ(x, 0.9, 4.6); shelfZ(x, 7.4, 11.2); }
+  // Shelves line the north and south walls nearly five metres up, with a
+  // rolling ladder. The freestanding stacks are kept low so the room stays open.
+  const tall = (z, x0, x1, y = G, h = 4.8) => shelfX(z, x0, x1, h, 0.4, T.books, "shelves", "very tall honey oak wall shelving packed with books, nearly five metres high", y);
+  tall(0.3, 14.6, 17.3); tall(0.3, 19.3, 24.2); tall(0.3, 27.8, 29.8);
+  tall(0.3, 17.3, 19.3, G + 2.9, 1.9); tall(0.3, 24.2, 27.8, G + 2.0, 2.8);
+  tall(11.7, 14.6, 22.6); tall(11.7, 25.0, 29.8);
+  shelfZ(29.7, 0.5, 11.5, 2.6, 0.4, T.books, G + 2.2, "shelves", "high wall shelving packed with books");
+  box([14.6, G + 4.55, 0.55], [24.2, G + 4.6, 0.6], M.brass, "d:ladder", "brass rail for a rolling library ladder");
+  for (const x of [21.9, 22.4]) box([x - 0.03, G, 0.75], [x + 0.03, G + 4.6, 0.81], M.darkwood, "d:ladder", "tall rolling wooden library ladder against the shelves");
+  for (let y = G + 0.35; y < G + 4.5; y += 0.35) box([21.9, y, 0.76], [22.4, y + 0.04, 0.8], M.darkwood, "d:ladder");
+  for (const x of [15.2, 16.6, 20.0, 21.4]) { shelfZ(x, 1.3, 4.4, 1.9); shelfZ(x, 7.4, 10.9, 1.9); }
+  for (const x of [17.0, 20.6, 24.2, 27.6]) for (const z of [3.0, 9.0]) pendant(x, z, HT, G + 4.6);
   // The oak bookcase on the north wall, and the room behind it.
   {
     const grp = new THREE.Group();
@@ -428,7 +489,12 @@ export function build(THREE, opts = {}) {
   portal([17.6, G, -0.3], [19.0, G + 2.4, 0.1], "secret:n", "bookcase");
   portal([16.9, G, 0.2], [19.7, G + 2.8, 1.0], "bookcase", "stacks");
   portal([14.5, G, 5], [14.7, G + 2.6, 7], "lobby:w", "stacks");
-  portal([22.0, G, 5], [22.2, G + 2.6, 7], "news:e", "stacks");
+  portal([23.6, G, 4.6], [23.8, G + 2.4, 7.4], "news:e", "stacks");
+  // Long reading tables down the middle of the hall, under the skylight.
+  for (const z0 of [2.4, 8.6]) {
+    table(22.4, z0, 25.6, z0 + 1.0, G, "d:halltables", "long wooden reading tables with green-shaded banker's lamps");
+    for (const x of [23.2, 24.8]) { cyl(x, G + 0.77, z0 + 0.5, 0.04, 0.3, M.brass); box([x - 0.22, G + 1.04, z0 + 0.37], [x + 0.22, G + 1.14, z0 + 0.63], M.green, "d:halltables"); light(x, G + 1.0, z0 + 0.5, 0xffe2a0, 1.2, 4); }
+  }
   box([17.8, G, 10.6], [18.8, G + 1.0, 11.4], std({ color: 0x8a8f96 }), "cart", "grey metal library book cart loaded with returned books");
 
   // ---- The room behind the bookcase ---------------------------------------------
@@ -457,7 +523,8 @@ export function build(THREE, opts = {}) {
   portal([17.6, G, -0.2], [19.0, G + 2.4, 0.05], "stacks:s", "secret");
 
   // ---- Periodicals ---------------------------------------------------------------
-  for (const [x, z] of [[24, 3], [28, 3], [24, 9], [28, 9]]) fluorescent(x, z, U - 0.05);
+  for (const [x, z] of [[26.4, 7.4], [28.4, 7.4]]) chair(x, z, G, -1);
+  plant(29.3, 11.0);
   for (let z = 2.0; z < 6.0; z += 0.5) { box([29.3, G + 0.6, z], [29.32, G + 1.7, z + 0.42], M.paper, "gazette", "wooden rack of newspapers hanging on long wooden poles"); box([29.2, G + 1.7, z], [29.6, G + 1.74, z + 0.42], M.wood, "gazette"); }
   box([29.5, G, 1.8], [29.9, G + 1.9, 6.2], M.wood, "gazette");
   box([29.2, G, 7.0], [29.9, G + 1.6, 10.6], M.wood, "magazines", "slanted wooden magazine display shelf full of colourful magazines");
@@ -468,28 +535,38 @@ export function build(THREE, opts = {}) {
   box([25.08, G + 0.95, 1.1], [25.82, G + 1.42, 1.12], M.screen, "fiche");
   box([26.2, G + 0.76, 0.4], [27.0, G + 1.1, 1.0], M.steel, "fiche", "short grey steel cabinet of small flat microfiche drawers");
   box([23.0, G, 10.8], [24.3, G + 1.1, 11.8], M.beige, "copier", "big beige early-1990s office photocopier");
-  box([25.2, G, 11.0], [26.4, G + 0.9, 11.7], M.steel, "magcart", "grey metal returns cart of magazines");
-  cyl(28.2, G, 11.0, 0.35, 1.7, std({ color: 0x9aa0a6 }), "spinner", "wire spinner rack of paperbacks");
-  box([22.35, G + 2.75, 5.85], [22.4, G + 3.1, 6.15], std({ color: 0xffffff }), "newsclock", "round wall clock");
-  portal([22.1, G, 5], [22.3, G + 2.6, 7], "stacks:w", "news");
+  box([25.2, G, 10.6], [26.4, G + 0.9, 11.3], M.steel, "magcart", "grey metal returns cart of magazines");
+  cyl(27.8, G, 10.9, 0.35, 1.7, std({ color: 0x9aa0a6 }), "spinner", "wire spinner rack of paperbacks");
+  cyl(29.85, G + 5.4, 6.0, 0.35, 0.06, std({ color: 0xf2efe6 }), "newsclock", "round wall clock").rotation.z = Math.PI / 2;
+  portal([21.7, G, 4.6], [21.9, G + 2.4, 7.4], "stacks:w", "news");
 
   // ---- Reading room ----------------------------------------------------------------
-  floor(0, 1.9, 14.4, 12, U, std({ color: 0x5a5148 }));
-  floor(5.8, 0, 14.4, 1.9, U, std({ color: 0x5a5148 }));
+  floor(0, 1.9, 14.4, 12, U, M.carpet(10, 8));
+  floor(5.8, 0, 14.4, 1.9, U, M.carpet(6, 2));
+  box([0, U + 3.25, 0], [14.4, U + 3.3, 12], M.ceilwood(14, 8));
   box([0.3, U, 1.85], [5.8, U + 1.0, 1.95], M.wood, "railing", "wooden railing around the top of the stairs");
   box([5.75, U, 0.35], [5.85, U + 1.0, 1.95], M.wood, "railing");
-  for (const [x0, z0] of [[6.5, 2.8], [6.5, 6.4], [6.5, 9.8], [10.4, 2.8], [10.4, 6.4], [10.4, 9.8]]) {
-    box([x0, U, z0], [x0 + 3.2, U + 0.76, z0 + 1.1], M.wood, "d:tables", "long wooden reading tables");
-    for (const dx of [0.8, 2.4]) { cyl(x0 + dx, U + 0.76, z0 + 0.55, 0.04, 0.32, M.brass); box([x0 + dx - 0.22, U + 1.05, z0 + 0.42], [x0 + dx + 0.22, U + 1.15, z0 + 0.68], M.green, "lamps", "green-shaded brass banker's lamps glowing"); light(x0 + dx, U + 1.0, z0 + 0.55, 0xffe2a0, 1.2, 4); }
+  // The balcony over the great hall, along the east side.
+  box([14.25, U + 0.95, 2.0], [14.45, U + 1.05, 10.0], M.wood, "d:balcony", "wooden balcony railing looking down into the tall great hall");
+  for (let z = 2.0; z <= 10.01; z += 0.25) box([14.33, U, z - 0.02], [14.37, U + 0.95, z + 0.02], M.wood, "d:balcony");
+  for (const [x0, z0] of [[6.2, 2.8], [10.0, 2.8], [6.2, 6.2], [10.0, 6.2]]) {
+    table(x0, z0, x0 + 3.2, z0 + 1.1, U, "d:tables", "long wooden reading tables");
+    for (const dx of [0.8, 2.4]) { cyl(x0 + dx, U + 0.77, z0 + 0.55, 0.04, 0.32, M.brass); box([x0 + dx - 0.22, U + 1.05, z0 + 0.42], [x0 + dx + 0.22, U + 1.15, z0 + 0.68], M.green, "lamps", "green-shaded brass banker's lamps glowing"); light(x0 + dx, U + 1.0, z0 + 0.55, 0xffe2a0, 1.2, 4); }
   }
-  box([7.0, U + 0.76, 3.0], [7.7, U + 0.8, 3.4], M.paper, "ledger", "an open handwritten ledger lying on the table");
-  cyl(14.25, U + 2.2, 3.6, 0.4, 0.06, std({ color: 0xf2efe6 }), "clock", "large round wall clock").rotation.z = Math.PI / 2;
-  box([14.24, U + 0.8, 7.0], [14.28, U + 2.4, 9.4], std({ color: 0xd8cfb4 }), "framedmap", "framed old map of the city");
+  box([6.8, U + 0.77, 3.0], [7.5, U + 0.81, 3.4], M.paper, "ledger", "an open handwritten ledger lying on the table");
+  // Freestanding shelves at the south end, and shelves on the east wall either side of the balcony.
+  for (const x of [7.0, 9.4, 11.8]) shelfZ(x, 8.8, 11.4, 2.1, 0.45, T.books, U, "d:upshelves", "freestanding honey oak bookshelves full of books");
+  shelfZ(14.1, 0.2, 1.9, 2.2, 0.4, T.books, U, "d:upshelves"); shelfZ(14.1, 10.1, 11.8, 2.2, 0.4, T.books, U, "d:upshelves");
+  cyl(14.25, U + 2.65, 1.05, 0.35, 0.06, std({ color: 0xf2efe6 }), "clock", "large round wall clock").rotation.z = Math.PI / 2;
+  box([14.24, U + 2.35, 10.3], [14.28, U + 3.1, 11.6], std({ color: 0xd8cfb4 }), "framedmap", "framed old map of the city");
   cyl(0.9, U, 3.0, 0.25, 0.8, M.darkwood); sphere(0.9, U + 1.2, 3.0, 0.45, std({ color: 0xc9b98a }), "globe", "large old globe on a wooden stand");
   box([0.4, U, 4.2], [1.3, U + 0.9, 6.0], M.wood, "mapcase", "glass-topped wooden map case");
   box([2.8, U, 10.6], [3.8, U + 0.9, 11.6], std({ color: 0x4a2a20 }), "armchair", "leather armchair by the glass");
+  box([0.8, U, 8.4], [1.8, U + 0.9, 9.4], std({ color: 0x4a2a20 }), "armchair");
+  plant(1.0, 11.2, U); plant(5.9, 8.4, U, 0.8);
+  for (const [x, z] of [[8.0, 4.6], [12.0, 4.6], [2.0, 7.8], [9.6, 10.0]]) pendant(x, z, U + 3.25, U + 2.6);
+  box([6.0, U, 0.2], [9.6, U + 0.45, 0.8], std({ color: 0x7a3a2a }), "d:windowseat", "long cushioned window seat along the glass");
   portal([0.3, U - 0.5, 0.3], [5.8, U + 0.2, 1.9], "hall:e", "reading");
-  light(6, U + 2.8, 6, 0xfff1d6, 3, 12);
 
   // Lisa isn't modelled: her photograph is composited in afterwards, standing
   // here behind the desk. These are her feet and the top of her head.

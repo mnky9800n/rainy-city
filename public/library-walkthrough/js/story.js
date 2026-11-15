@@ -43,8 +43,8 @@ function hint() {
     : "Yes, I read the ledger, and I know the handwriting too. Think about what the city wanted to do to my catalog.";
   if (!S.open) return "You read the clipping, so you know what the weather did that first morning. It happened in an order, and the order matters.";
   if (!S.book) return "You found the room. Good. The case is shelved like everything else in here, by its number.";
-  if (!S.news) return "Have you seen today's Gazette? It's in the periodicals room, through the stacks on the right.";
-  if (!S.fiche21) return "Microfiche, in the periodicals room. Start with the week the rain began, and focus it properly or you'll read nothing.";
+  if (!S.news) return "Have you seen today's Gazette? It's with the newspapers, at the far end of the great hall.";
+  if (!S.fiche21) return "Microfiche, down at the far end of the great hall. Start with the week the rain began, and focus it properly or you'll read nothing.";
   if (!S.memo) return "H. was careful about everything except where she kept her notes. She used the staff terminal like a diary. Try DIR.";
   if (!S.blackbook) return "The safe is in my office, on the west wall. H. always called it the last dry day, like it was a holiday.";
   return "Go and find Jennifer.";
@@ -56,7 +56,7 @@ const ending2 = () => dialog("I know. I put it there.", [["You what?", ending3]]
 const ending3 = () => dialog("The city wanted to scan it a page at a time and put it on a server somewhere. So I moved it to the one place in this building where nobody with a scanner would think to look.", [["And the note? The clipping?", ending4]]);
 const ending4 = () => dialog("I wrote the note and I left the clipping. I just wanted to know if anyone else cared enough to go looking for it. And you did.", [["Can I read it?", ending5]]);
 const ending5 = () => { flag("done"); sfx.chime(); readRecord(ending6); };
-const ending6 = () => dialog("Thank you. Before you go back out in the rain, have a look at today's Gazette in the periodicals room. Then come and tell me what you think.",
+const ending6 = () => dialog("Thank you. Before you go back out in the rain, have a look at today's Gazette, at the far end of the great hall. Then come and tell me what you think.",
   [["I'll look at the Gazette", leave], ["Fill in a reader card", () => { leave(); openSurvey(); }]]);
 
 // Act two.
@@ -64,7 +64,7 @@ const act2_1 = () => dialog("You've been reading the Gazette. Jennifer, on the f
 const act2_2 = () => dialog("She did. She went down into the caverns under Bridge Street with her fists and came back up with her girlfriend. She still wouldn't give the paper her name.", [["The police say the cult is new", act2_3]]);
 const act2_3 = () => dialog("The police are wrong. The Followers of Baal were here before. I was working here the week they first came, and it was the same week the rain started.", [["When was that?", act2_4]]);
 const act2_4 = () => dialog(S.done
-    ? "You've read the Record, so you know day one. Go and look at the microfiche for that week. The reader is in the periodicals room."
+    ? "You've read the Record, so you know day one. Go and look at the microfiche for that week. The reader is at the far end of the great hall."
     : "The Record of the Rain knows the date. Find it first, and then go and look at the microfiche for that week.",
   [["I'll look", () => { flag("a2talk"); leave(); }]]);
 

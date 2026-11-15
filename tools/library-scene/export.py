@@ -14,10 +14,15 @@ import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "public", "library-walkthrough", "js", "hotspots.js")
 
-# Where the painting moved something away from the model, the box is set by hand
-# from the painted still.
+# Where the painting moved something away from the model, the boxes are set by
+# hand from the painted still: a list of boxes, or None to drop the model's.
+# The bookcase close-ups are crops of the stacks_n paintings (composite.py).
 MANUAL = {
-    "secret_w": {"photo": [36, 44, 46, 58], "candle": [46, 44, 52, 58]},
+    "secret_w": {"photo": [[36, 44, 46, 58]], "candle": [[46, 44, 52, 58]]},
+    "stacks_n": {"go:bookcase": [[43, 39, 57, 63]], "oakcase": None},
+    "stacks_n_open": {"go:bookcase": [[37, 38, 63, 67]], "oakcase": None},
+    "bookcase": {"oakcase": [[32, 16, 68, 84]], "shelves": [[0, 0, 30, 88], [70, 0, 100, 88]], "go:secret:n": None},
+    "bookcase_open": {"go:secret:n": [[33, 17, 66, 88]], "oakcase": [[8, 8, 33, 88], [66, 8, 92, 88]], "shelves": None},
 }
 
 
@@ -27,7 +32,7 @@ def main():
     for view, v in meta.items():
         entries = [[k, r] for k, h in v["hot"].items() if not k.startswith("d:") and k not in MANUAL.get(view, {})
                    for r in h.get("boxes", [h["r"]])]
-        entries += [[k, r] for k, r in MANUAL.get(view, {}).items()]
+        entries += [[k, r] for k, rs in MANUAL.get(view, {}).items() for r in rs or []]
         if view == "lobby_n":
             a, desk = v["anchors"]["lisa"], v["hot"]["desk"]["r"][1]
             entries.append(["lisa", [a["head"][0] - 3, a["head"][1] - 1, a["head"][0] + 3, desk + 1]])
