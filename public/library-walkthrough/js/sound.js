@@ -69,18 +69,23 @@ function audioStart() {
   const fan = ctx.createGain(); fan.gain.value = 6;
   loop(A.brown).connect(filt("bandpass", 320, 1.2)).connect(fan).connect(A.crt);
 
-  // Rain on glass overhead: hundreds of separate drops, each a tiny ringing
-  // tick, over a soft wash. Built once into a buffer and looped.
+  // Rain on glass overhead: thousands of separate drops, each a short dull
+  // tap (a low decaying tone plus a puff of noise), over a soft wash. Built
+  // once into a buffer and looped. Kept low: high, ringing drops sound like
+  // glass chimes, not rain.
   A.drops = buf((d) => {
     const sr = ctx.sampleRate;
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.04;
-    for (let n = 0; n < 900; n++) {
-      const t0 = (Math.random() * d.length) | 0, f = 1400 + Math.random() * 4200, amp = 0.15 + Math.random() * 0.6;
-      const decay = (0.002 + Math.random() * 0.008) * sr;
-      for (let k = 0; k < decay * 5 && t0 + k < d.length; k++) d[t0 + k] += amp * Math.sin((2 * Math.PI * f * k) / sr) * Math.exp(-k / decay);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.05;
+    for (let n = 0; n < 2600; n++) {
+      const t0 = (Math.random() * d.length) | 0, f = 180 + Math.random() * 700, amp = 0.05 + Math.random() * 0.3;
+      const decay = (0.003 + Math.random() * 0.012) * sr;
+      for (let k = 0; k < decay * 5 && t0 + k < d.length; k++) {
+        const env = Math.exp(-k / decay);
+        d[t0 + k] += amp * env * (Math.sin((2 * Math.PI * f * k) / sr) + 0.5 * (Math.random() * 2 - 1) * env);
+      }
     }
   });
-  loop(A.drops).connect(filt("highpass", 700)).connect(bus("patter"));
+  loop(A.drops).connect(filt("highpass", 120)).connect(filt("lowpass", 1800, 0.6)).connect(bus("patter"));
 
   fetch("/thunder.mp3").then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b))
     .then((d) => (A.thunder = d)).catch(() => console.warn("thunder did not load"));
