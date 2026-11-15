@@ -594,6 +594,51 @@ export function build(THREE, opts = {}) {
   box([6.0, U, 0.2], [9.6, U + 0.45, 0.8], std({ color: 0x7a3a2a }), "d:windowseat", "long cushioned window seat along the glass");
   portal([0.3, U - 0.5, 0.3], [5.8, U + 0.2, 1.9], "hall:e", "reading");
 
+  // ---- The things that make it this library and not any library -------------
+  // Signs are drawn with their words, so the paintings keep them.
+  const sign = (text, w, h, bg, fg, font) => std({ map: tex(w, h, (g) => {
+    g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = font; g.textAlign = "center"; g.textBaseline = "middle";
+    const lines = text.split("\n"), lh = parseInt(font.match(/(\d+)px/)[1], 10) * 1.2;
+    lines.forEach((t, i) => g.fillText(t, w / 2, h / 2 + (i - (lines.length - 1) / 2) * lh));
+  }) });
+  // A sign readable from one side only: the other faces are plain dark.
+  const FACE = { "+x": 0, "-x": 1, "+z": 4, "-z": 5 };
+  const oneSide = (face, m) => { const f = Array(6).fill(M.black); f[FACE[face]] = m.material; m.material = f; return m; };
+  // The entrance canopy from the city sprite, with the library's name on it.
+  box([8.0, G + 2.9, 12.0], [12.6, G + 3.1, 14.6], M.black, "d:canopy", "flat dark entrance canopy over the doors");
+  oneSide("+z", box([8.0, G + 2.62, 14.55], [12.6, G + 2.9, 14.62], sign("RAINY CITY PUBLIC LIBRARY", 1024, 64, "#1b1b1f", "#e2c46e", "bold 44px Georgia"), "d:namesign", "the words RAINY CITY PUBLIC LIBRARY in brass letters along the edge of the canopy"));
+  for (const x of [9.2, 11.8]) { cyl(x, G + 2.86, 13.4, 0.12, 0.04, M.lampGlow); light(x, G + 2.6, 13.4, 0xffd9a0, 3, 6); }
+  // Inside the doors: a wet mat and an umbrella stand nobody empties.
+  box([9.4, G, 10.6], [11.6, G + 0.02, 11.7], std({ color: 0x26282c }), "d:mat", "black rubber entrance mat, wet, with footprints");
+  cyl(12.0, G, 11.2, 0.2, 0.55, M.steel, "umbrellas", "steel umbrella stand full of dripping umbrellas");
+  for (const [dx, dz, c] of [[-0.06, 0, 0x1a1a1a], [0.07, 0.05, 0x7a1e1e], [0, -0.07, 0x1e3a5a], [0.05, -0.04, 0x2a4a2a]]) cyl(12.0 + dx, G + 0.3, 11.2 + dz, 0.035, 0.75, std({ color: c }), "umbrellas");
+  // Over the desk, and on it.
+  box([9.6, U - 1.0, 4.68], [11.4, U - 0.7, 4.72], sign("CIRCULATION", 512, 86, "#2a1a0e", "#e2c46e", "bold 52px Georgia"), "d:circsign", "hanging wooden sign over the desk reading CIRCULATION in gold letters");
+  box([9.9, G + 0.9, 5.2], [10.9, G + 0.98, 5.22], sign("QUIET PLEASE", 400, 32, "#f3efe2", "#2a2a2a", "bold 24px Georgia"), "d:quiet", "small QUIET PLEASE plaque on the front of the desk");
+  // Posters above the card catalog.
+  box([6.72, G + 1.75, 8.3], [6.75, G + 2.85, 9.1], sign("RAINY CITY\nRADIO\n99.7FM\n\nJennifer\nweeknights\ntill late", 240, 330, "#14142a", "#ff8a3a", "bold 30px Arial"), "radioposter", "poster for Rainy City Radio 99.7FM, orange on midnight blue");
+  box([6.72, G + 1.75, 10.3], [6.75, G + 2.85, 11.1], sign("THE STAR\nCINEMA\n\nMIDNIGHT\nDOUBLE\nBILL", 240, 330, "#2a0e0e", "#f2d36b", "bold 32px Georgia"), "cinemaposter", "poster for The Star Cinema, gold on dark red");
+  // Call numbers on the ends of the stacks, facing the aisle. 551.57 is the
+  // Record of the Rain, so 550-559 is the range nearest the oak bookcase.
+  for (const [x, z, t] of [[15.2, 4.42, "000-299"], [16.6, 4.42, "300-549"], [20.0, 4.42, "550-559\nEARTH\nSCIENCES"], [21.4, 4.42, "560-599"],
+                           [15.2, 7.38, "900\nHISTORY"], [16.6, 7.38, "800\nFICTION"], [20.0, 7.38, "700\nARTS"], [21.4, 7.38, "600\nTECHNOLOGY"]])
+    box([x - 0.18, G + 1.45, z - 0.01], [x + 0.18, G + 1.8, z + 0.01], sign(t, 160, 150, "#f3efe2", "#1a1a1a", "bold 26px Arial"), "d:labels", "small white call-number signs on the ends of the shelves");
+  box([26.0, G + 3.5, 4.8], [26.04, G + 3.9, 7.2], sign("PERIODICALS", 600, 100, "#2a1a0e", "#e2c46e", "bold 60px Georgia"), "d:periodsign", "hanging wooden sign reading PERIODICALS in gold letters");
+  for (const z of [5.0, 7.0]) box([26.01, G + 3.9, z - 0.01], [26.03, HT, z + 0.01], M.black);
+  // The skylight leaks. There's a bucket under the drip.
+  cyl(25.9, G, 4.3, 0.24, 0.36, std({ color: 0xd8b020 }), "bucket", "yellow plastic mop bucket catching a drip from the skylight", 0.28);
+  cyl(25.9, G + 0.3, 4.3, 0.24, 0.02, M.water, "bucket");
+  box([26.5, G, 4.0], [26.55, G + 0.65, 4.45], std({ color: 0xf2c418 }), "d:wetsign", "yellow folding CAUTION WET FLOOR sign");
+  // Dewey, the lost cat from the notice board, asleep on a reading table.
+  box([23.6, G + 0.77, 2.75], [24.1, G + 0.95, 3.05], std({ color: 0x8a8a8e }), "cat", "a grey cat curled up asleep on the reading table");
+  sphere(23.55, G + 0.92, 2.9, 0.11, std({ color: 0x8a8a8e }), "cat");
+  // Stair hall: an old photograph of the library, and the fire extinguisher.
+  box([3.9, G + 1.3, 7.68], [4.9, G + 2.0, 7.7], std({ color: 0xcfc6ae }), "oldphoto", "framed old black and white photograph of the library");
+  cyl(6.3, G + 0.3, 7.55, 0.08, 0.5, M.red, "d:extinguisher", "red fire extinguisher on the wall");
+  // Reading room: somebody's cardigan on a chair, books left out.
+  box([7.6, U + 0.48, 4.15], [8.1, U + 0.95, 4.25], std({ color: 0x6a4a6a }), "d:cardigan", "a purple cardigan hung over the back of a chair");
+  box([11.0, U + 0.77, 3.1], [11.35, U + 0.95, 3.35], std({ color: 0x7c2b25 }), "d:pile", "a pile of books left on the table");
+
   // Lisa isn't modelled: her photograph is composited in afterwards, standing
   // here behind the desk. These are her feet and the top of her head.
   scene.add(new THREE.HemisphereLight(0xc8cedc, 0x3a2a1a, 0.9));

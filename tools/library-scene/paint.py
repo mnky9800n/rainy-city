@@ -1,33 +1,52 @@
 #!/usr/bin/env python3
 """Paint each greybox render into a finished still with the image model.
 
-    WORK=/some/dir python3 tools/library-scene/paint.py [view ...]
+    WORK=/some/dir N=2 python3 tools/library-scene/paint.py [view ...]
 
-Reads WORK/grey/<view>.png and views.json from render.py and writes
-WORK/paint/<view>.png. Each prompt tells the model to keep the camera and
-every object where the render has them, says where the view is (CONTEXT),
-lists what's visible and roughly where (from the hotspot boxes), and adds
-any per-view correction (EXTRA). Existing paintings are kept; delete one to
-redo it. Check the result against the hotspots before using it: the model
-sometimes reframes a view, worst where the camera is close to a wall.
+Reads WORK/grey/<view>.png and views.json from render.py and writes N
+candidates per view to WORK/cand/<view>_<i>.png. Pick one per view into
+WORK/paint/<view>.png (pick.py) after checking it against the greybox: the
+model sometimes reframes a view or adds a window that isn't there.
+
+The prompt is layered:
+  KEEP     hold the camera and every object where the render has them
+  STYLE    how every still looks: 1994 CD-ROM, specific and lived-in
+  CONTEXT  where this view is
+  placed   what's visible and roughly where (from the hotspot boxes)
+  ART      what makes this view this library: the details to paint
+  EXTRA    corrections for views the model tends to get wrong
+Existing candidates are kept; delete them to redo a view.
+
+The close-ups (lisa, bookcase, bookcase_open) are crops made in composite.py,
+and stacks_n_open is an edit of stacks_n in touchup.py, so they're not
+painted here.
 """
-import json, subprocess, sys, os
+import base64, json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
-# WORK holds grey/ (from render.py) and receives paint/.
+
 S = os.environ["WORK"]
+N = int(os.environ.get("N", "2"))
 KEY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "openaikey")
-grey, out = S + "/grey", S + "/paint"
+grey, out = S + "/grey", S + "/cand"
 os.makedirs(out, exist_ok=True)
 meta = json.load(open(grey + "/views.json"))
-STYLE = ("Repaint image 1 as a finished pre-rendered still from a 1993 Macintosh CD-ROM adventure game rendered in StrataVision 3D: "
-         "raytraced, scanned photographic textures with visible tiling, hard raytraced shadows, glossy Phong highlights, light fog, "
-         "a warm, welcoming and cosy public library after hours: pools of warm lamplight, books everywhere, nobody around, rainy night outside.")
+DERIVED = {"lisa", "bookcase", "bookcase_open", "stacks_n_open"}
+
 KEEP = ("Image 1 is a rough 3D layout render of one camera view in the game. Keep the camera, the perspective, the horizon line, and the "
         "position, size and outline of every wall, ceiling, floor, opening, window, door and object in image 1 exactly as they are. "
-        "Keep exactly this framing and zoom: do not step back, zoom out or widen the view, and anything touching the edge of image 1 still touches the same edge. Do not add, remove or move any object, door, window, opening or wall, and plain walls stay plain walls: no new windows, shelves or doorways. You may add surface detail only: book spines, wood grain, "
-        "tile texture, rain streaks on glass, wet reflections, glowing light fixtures, small clutter on desks and tables. "
-        "Materials: honey oak shelving packed with colourful book spines, warm wooden slatted ceilings, white glass globe pendant lamps, green banker's lamps, "
-        "a blue-grey flecked carpet in the lobby, stair hall and reading room, honey wood plank floor in the great hall, cream plaster walls, black window mullions, vertical timber slats outside, wet grey paving outside.")
+        "Keep exactly this framing and zoom: do not step back, zoom out or widen the view, and anything touching the edge of image 1 still touches the same edge. "
+        "Do not add, remove or move any furniture, door, window, opening or wall, and plain walls stay plain walls: no new windows, shelves or doorways. "
+        "Words written on signs and posters in image 1 stay, spelled exactly the same.")
+STYLE = ("Paint it as a finished pre-rendered still from a 1994 Macintosh CD-ROM adventure game, rendered in StrataVision 3D and retouched by hand: "
+         "ray-traced hard-edged shadows, glossy Phong highlights on varnished wood and brass, scanned photographic textures that visibly tile, "
+         "slightly too-clean CG geometry, no lens blur. Night, heavy rain. The light is warm tungsten amber from the lamps against cold blue-teal night "
+         "through any glass, with the shadows of rain streaks rippling across nearby walls and floor. "
+         "This is one real, lived-in public library in a rainy city in 1994, open late, with nobody in sight. Make it specific, never generic. "
+         "Avoid: symmetrical stock-photo staging, glossy modern interior-design polish, people.")
+# Only for views inside: said about an outdoor view, it puts bookshelves in the plaza.
+INSIDE = ("Books are irregular, different heights, thicknesses and colours, some leaning, some lying flat, gaps on every shelf, white call-number labels "
+         "on the spines, faded cloth bindings mixed with paperbacks. Everything is used: a worn path in the carpet, scuffed skirting, chipped paint on corners, "
+         "a water stain, dust on the high shelves, a pencil or a bookmark or a coffee ring left behind. No uniform rainbow rows of books.")
 CONTEXT = {
   "plaza": "This view is OUTDOORS: you are standing in a wide wet paved city plaza at night in the rain. There is no ceiling, no room, no indoor furniture, no bookshelves.",
   "porch": "This view is OUTDOORS under a flat canopy at the top of the library's front steps at night in the rain. No bookshelves or indoor furniture outside.",
@@ -38,73 +57,114 @@ CONTEXT = {
   # Close views get a bare context: describing the whole room makes the
   # painter zoom out to show it.
   "stacks_n": "This is inside a public library.",
-  "bookcase": "This is inside a public library.",
-  "bookcase_open": "This is inside a public library.",
-  "lisa": "This is inside a public library.",
   "hall_s": "This is inside a public library, on the ground floor.",
   "reading_w": "This is upstairs in a public library, by a glass wall.",
   "news_n": "This is inside a tall public library hall whose walls are covered in bookshelves.",
   "news_e": "This is inside a tall public library hall whose walls are covered in bookshelves.",
   "news_s": "This is inside a tall public library hall whose walls are covered in bookshelves.",
   "secret_s": "This is inside a small hidden room panelled in dark wood.",
-  "lobby": "This is the welcoming lobby of a public library: the circulation desk, bookshelves, and wide openings into the stair hall and the great hall.",
-  "stacks": "This is the great hall of a public library: one tall, spacious room open to a long skylight in the roof, its walls shelved with books nearly five metres high, low freestanding book stacks, reading tables with green lamps. The great hall has no windows in its walls at all; its only window is the skylight in the roof.",
-  "news": "This is the periodicals end of the great hall of a public library: a tall, spacious room with walls of books up high, a long skylight in the roof, newspapers and magazines on racks. The great hall has no windows in its walls at all; its only window is the skylight in the roof.",
+  "lobby": "This is the lobby of a public library: the circulation desk, bookshelves, and wide openings into the stair hall and the great hall.",
+  "stacks": "This is the great hall of a public library: one tall room open to a long skylight in the roof, its walls shelved with books nearly five metres high, low freestanding book stacks, reading tables with green lamps. The great hall has no windows in its walls at all; its only window is the skylight in the roof.",
+  "news": "This is the periodicals end of the great hall of a public library. The great hall has no windows in its walls at all; its only window is the skylight in the roof.",
   "reading": "This is the upstairs reading room of a public library in a glass-walled wing: glass on the north, west and south sides, and on the east side a balcony railing looking down into the tall great hall.",
 }
+ART = {
+  "plaza_n": "The library across the wet plaza: the two-storey glass wing glowing amber, its shelves and lamps visible inside; the tall block of vertical timber slats on the right. Over the entrance, a flat dark canopy with RAINY CITY PUBLIC LIBRARY in small brass letters along its edge. The fountain is running and rain dimples its pool; the paving holds long streaked reflections of every lit window.",
+  "plaza_e": "Globe lamp posts along the edge of the plaza with rain slanting through their light; an early-1990s sedan parked at the kerb under a lamp, its windows fogged; low city blocks with a few lit windows; benches beaded with water.",
+  "plaza_s": "The street back into the city: wet paving shining, low blocks with scattered lit windows, and far off between them the red and white broadcast tower lit up red with a red light blinking on top.",
+  "plaza_w": "A glass bus shelter with a printed route 7 timetable and a bench inside; clipped round trees in stone planters; a wooden bench running with water; the lamp light smeared on the wet ground.",
+  "porch_n": "The glass double doors with black frames and a small hanging OPEN sign; through the glass, the warm lobby: the card catalog, the circulation desk under its hanging CIRCULATION sign, shelves of books. Rain blows onto the glass and runs down it; wet footprints on the porch floor.",
+  "porch_e": "The wall of vertical timber slats, dark with wet at the bottom; a brass after-hours book return slot with a hinged flap at waist height, a small lamp above it and a hand-lettered card that says RETURNS. Water pours off the canopy edge in a curtain.",
+  "porch_s": "Looking out from under the canopy: two downlights in its underside, rain falling off its front edge in a ragged curtain, the steps down to the plaza, the fountain, benches, and far off the red and white broadcast tower lit red.",
+  "porch_w": "The glass front of the library lit up like a fish tank, shelves and lamps inside, rain streaming down the outside of the glass; the wet paving reflecting it all.",
+  "lobby_n": "The wooden circulation desk under the hanging CIRCULATION sign. On the desk: a beige early-1990s computer, a green banker's lamp, a rubber date stamp and ink pad, a wire tray of returned books, a mug; a small QUIET PLEASE plaque on its front. Behind it, honey oak shelves of books, rain on the dark glass above them. In front, a round table of staff picks, each with a little hand-written card.",
+  "lobby_e": "Through the wide opening, the great hall: shelves climbing nearly five metres, a rolling ladder, globe lamps on long rods. On the right, the staff terminal: a beige computer with a faint green-text glow on its screen, a sticky note on the monitor, a mug of pens.",
+  "lobby_s": "The front doors from inside, rain on the black glass. A steel umbrella stand full of dripping umbrellas, a wet black rubber mat with footprints. On the left, a cork notice board crowded with flyers and index cards held by coloured pins; on the right, the framed floor directory.",
+  "lobby_w": "The long run of honey oak card catalog cabinets, dozens of small drawers with brass label holders and pulls, a few drawers pulled out. Above it, two posters: THE STAR CINEMA MIDNIGHT DOUBLE BILL in gold on dark red, and RAINY CITY RADIO 99.7FM in orange on midnight blue. Beyond, the stair hall and the open stairs against rainy glass.",
+  "hall_n": "The open timber staircase with open risers climbing along the tall glass wall; rain sheeting down the glass, street lights outside blurred into streaks; the stair shadows thrown long across the carpet.",
+  "hall_e": "Back into the lobby: the U-shaped wooden circulation desk under its hanging sign, the staff picks table with books face out, potted plants, the shelves beyond.",
+  "hall_s": "A cream wall: on the left a plain wooden restroom door with a small sign; in the middle a framed old black and white photograph of the library, a silver payphone with a phone book on a chain, and a stainless drinking fountain; on the right a wooden STAFF door with a frosted glass panel; a red fire extinguisher. The carpet is worn into a path in front of the payphone.",
+  "hall_w": "A low wooden display table against the rainy glass, new hardbacks standing face out in bright jackets, a hand-lettered NEW THIS WEEK card; outside, the dark city in the rain.",
+  "office_n": "The door back to the stair hall, frosted glass panel with STAFF on it; a bentwood coat rack with a cardigan and a big black umbrella dripping into a puddle.",
+  "office_e": "A big cork board covered in newspaper clippings, photographs, index cards and pins joined by red string; a grey filing cabinet with a handwritten 1994 label; the warm light of a desk lamp.",
+  "office_s": "Lisa's desk under the rain-streaked window: a beige early-1990s Macintosh, a small radio, a black manual typewriter with a sheet in it, a mug of cold tea with the tag hanging out, a blotter and a pen; outside, the plaza and the red tower far off.",
+  "office_w": "A wooden bookshelf of old books, with a small grey steel safe and its round black combination dial set in at chest height, and a 1970s record player with the lid open on the shelf beside it.",
+  "stacks_n": "The aisle between the low stacks to the end wall: an antique dark oak bookcase with a carved crown, older and darker than every other shelf, set into the tall wall of honey oak shelves; a rolling ladder on a brass rail. Call-number signs on the shelf ends. Dust in the lamp light.",
+  "stacks_e": "Down the great hall: the call-number sign 550-559 EARTH SCIENCES on the shelf end at left, 700 ARTS at right; reading tables with green banker's lamps; a grey cat curled up asleep on the nearer table; a yellow mop bucket and a CAUTION WET FLOOR sign under the skylight where it drips; the hanging PERIODICALS sign; the long skylight above with rain on it.",
+  "stacks_s": "The aisle between the low stacks to a grey metal book cart piled crooked with returns, in front of the tall wall of shelves; call-number signs on the shelf ends.",
+  "stacks_w": "Back toward the lobby through the wide opening: the circulation desk and its lamp, the catalog, the stairs beyond. High above the opening, the reading room's wooden balcony railing with lamplight behind it.",
+  "news_n": "The microfiche station against the shelves: a bulky beige 1980s microfiche reader with a big dark hooded screen, a short steel cabinet of flat fiche drawers, a box of fiche cards; a rolling ladder; a reading table in front with a newspaper spread open under a green lamp.",
+  "news_e": "A wooden rack of newspapers hanging on long wooden poles, the Rainy City Gazette at the front; a slanted wooden display of colourful magazines; a table with a green lamp and an open magazine; a round wall clock high on the wall.",
+  "news_s": "A big beige early-1990s photocopier with its lid up, a grey returns cart of magazines, a wire spinner rack of paperbacks, a leafy potted plant, tall shelves above.",
+  "news_w": "Back up the great hall: reading tables with green lamps, the cat asleep on one, the yellow bucket under the drip, the low stacks, and high on the far wall the reading room's balcony with lamplight behind it.",
+  "reading_n": "The wooden railing around the top of the stairs; the tall glass wall with rain running down it and the city lights beyond; a long window seat with a red cushion and a forgotten paperback on it.",
+  "reading_e": "Long reading tables with green banker's lamps and wooden chairs; an open handwritten ledger on the nearest table; a purple cardigan over a chair back; a pile of books left out. Beyond, the balcony railing over the great hall and its high shelves.",
+  "reading_s": "The glass wall over the plaza: the fountain below, the red tower far off in the rain. Freestanding shelves, leather armchairs by the glass, potted plants.",
+  "reading_w": "A low glass-topped wooden map case with old maps under the glass; an old world globe with painted continents on a wooden stand, not lit; the end of the stair railing; the city in the rain through the glass.",
+  "secret_n": "A small hidden room in dark wood panelling: an old wooden lectern with a small glass case on it holding a thick worn leather logbook with a brass five-dial lock; a brass lamp with a warm shade; a tiny skylight with rain on it.",
+  "secret_e": "Floor-to-ceiling shelves of identical old cloth-bound ledgers, each with a handwritten paper label on the spine, dates in faded ink; the lamp light falling off into dark.",
+  "secret_s": "The doorway where the bookcase stood, open onto the lit great hall of tall shelves.",
+  "secret_w": "A small old writing desk against dark panelling: a brass candlestick with a cold burned-down candle and drips of wax, a small framed black and white photograph; a very small window high on the wall.",
+}
+EXTRA = {
+  "office_w": "Keep the steel safe with its round black dial and the record player exactly where image 1 has them. The wall straight ahead is solid and lined by a wooden bookshelf, with no window in it.",
+  "secret_e": "The bright opening on the right is the open doorway out of the hidden room into the lit library. It is not a window. This room has no windows on this side.",
+  "secret_w": "Keep exactly this tight framing; do not zoom out. High on the wall, only a very small window. No lamp on the desk.",
+  "secret_s": "Around the doorway, plain dark wood panelling with no window.",
+  "porch_e": "On the right is the open air: the wet plaza at night. There is no corridor and no ceiling on the right.",
+  "hall_s": "No windows, no staircase and no shelves on this wall.",
+  "stacks_n": "You stand in an aisle between two low bookcases that run along the left and right edges of the frame, close to the camera, exactly as in image 1. No windows, no tables in this view.",
+  "stacks_s": "You stand in an aisle between two low bookcases that run along the left and right edges of the frame, close to the camera, exactly as in image 1. No windows, no tables in this view.",
+  "reading_n": "No desks, chairs, lamps or shelves in this view.",
+  "reading_w": "The globe is a globe, not a lamp, and it does not glow. No desk and no shelves in this view.",
+  "news_n": "The walls are solid and covered in bookshelves; no windows or doors.",
+  "news_e": "The walls are solid and covered in bookshelves up high; no windows.",
+  "news_s": "The walls are solid and covered in bookshelves; no windows or doors.",
+  "lobby_e": "No window on the right: the wall above the computer desk is plain cream.",
+  "stacks_e": "No window in the far wall at the end of the hall: it is covered in bookshelves.",
+}
+
+
 def placed(k):
     # Say roughly where each visible thing is, from its screen box.
-    out = []
-    import re
-    for id_, v in sorted(meta[k]["hot"].items(), key=lambda kv: kv[1]["r"][0]):
+    seen, out = set(), []
+    for _, v in sorted(meta[k]["hot"].items(), key=lambda kv: kv[1]["r"][0]):
         desc = v.get("desc")
-        if not desc: continue
+        if not desc:
+            continue
         cx = (v["r"][0] + v["r"][2]) / 2
         where = "on the left" if cx < 33 else "on the right" if cx > 67 else "in the middle"
-        out.append(f"{desc} {where}")
-    seen, uniq = set(), []
-    for o in out:
-        if o not in seen: seen.add(o); uniq.append(o)
-    return "; ".join(uniq) or "plain walls"
-EXTRA = {
-  "office_w": "Keep the steel safe with its round black dial and the record player exactly where image 1 has them. The wall straight ahead is solid and lined by a wooden bookshelf, with no window in it. Set into the bookshelf, at chest height, is a small grey steel safe with a round black combination dial, clearly visible. On the shelf beside it sits an open 1970s record player.",
-  "secret_e": "The bright opening on the right is the open doorway out of the hidden room into the lit library stacks. It is not a window. This room has no windows on this side.",
-  "secret_w": "Keep exactly this tight framing; do not zoom out. A small old writing desk against dark wood panelling. On it, a brass candlestick with a cold burned-down candle and a small framed black and white photograph. High on the wall, only a very small window. No lamp on the desk.",
-  "secret_s": "You look out through the doorway where the bookcase stood. Around the doorway, plain dark wood panelling. Through the doorway, a lit hall of tall bookshelves.",
-  "porch_e": "On the left, a tall wall of vertical timber slats with a brass after-hours book return slot set into it at waist height, with a small light above. On the right, the open air: the wet plaza at night under rain. There is no corridor and no ceiling on the right.",
-  "hall_s": "Exactly as image 1: a plain cream wall with no windows, no staircase and no shelves. On the left a plain wooden restroom door. In the middle a silver wall-mounted payphone and below it, a little to the right, a stainless steel drinking fountain. On the right a wooden office door with a frosted glass panel.",
-  "stacks_n": "You stand in an aisle between two low freestanding bookcases that run along the left and right edges of the frame, close to the camera, exactly as in image 1. At the end of the aisle, centred, a dark antique oak bookcase set into the tall wall of honey oak shelves. No windows, no tables in this view.",
-  "stacks_n_open": "You stand in an aisle between two low freestanding bookcases that run along the left and right edges of the frame, close to the camera, exactly as in image 1. At the end of the aisle the dark oak bookcase has swung open like a door, showing a dim doorway into a small panelled room lit by a lamp. No windows, no tables in this view.",
-  "stacks_s": "You stand in an aisle between two low freestanding bookcases that run along the left and right edges of the frame, close to the camera, exactly as in image 1. At the end of the aisle, a grey metal book cart in front of a tall wall of bookshelves. No windows, no tables in this view.",
-  "bookcase": "A close-up, as in image 1: a tall dark antique oak bookcase full of old leather-bound books fills the middle of the frame from top to bottom. At the left and right edges, honey oak wall shelves full of colourful books continue up out of frame. Nothing else.",
-  "bookcase_open": "A close-up, as in image 1: the dark oak bookcase has swung open on hinges like a door, and through the gap is a small dim room panelled in dark wood, with an old lectern lit by a warm brass lamp. No windows in that room.",
-  "lisa": "A close-up across the circulation desk, as in image 1: the dark polished wooden top and front of the desk fill the bottom of the frame, and behind it a long wall of honey oak bookshelves full of books, with rain-streaked night glass above the shelves. Nobody in the picture.",
-  "reading_n": "As in image 1: across the bottom of the frame, the top of the wooden railing around the stairwell. Beyond it, only the tall glass wall with rain running down it and the night city outside. On the right, a long window seat with a red cushion along the glass. No desks, chairs, lamps or shelves in this view.",
-  "reading_w": "As in image 1: on the left a low glass-topped wooden map case, with nothing standing on it. In the middle an old world globe with painted continents on a wooden stand: it is a globe, not a lamp, and it does not glow. On the right the end of the wooden stairwell railing. Behind, the glass wall and the night city. No shelves or lamps in this view.",
-  "news_n": "The walls are solid and covered in bookshelves; on the right, more tall bookshelves and the corner of the room.",
-  "news_e": "The walls are solid and covered in bookshelves up high.",
-  "news_s": "The walls are solid and covered in bookshelves.",
-}
+        o = f"{desc} {where}"
+        if o not in seen:
+            seen.add(o); out.append(o)
+    return "; ".join(out) or "plain walls"
+
+
 def job(k):
-    dst = f"{out}/{k}.png"
-    if os.path.exists(dst): return k + " cached"
+    dsts = [f"{out}/{k}_{i}.png" for i in range(N)]
+    if all(os.path.exists(d) for d in dsts):
+        return k + " cached"
     spot = k.split("_")[0]
-    descs = placed(k)
-    prompt = f"{KEEP} {CONTEXT.get(k, CONTEXT.get(spot, ''))} {STYLE} Visible in this view: {descs}. {EXTRA.get(k, '')} No people anywhere. No text or lettering except where described above."
+    inside = "" if spot in ("plaza", "porch") else INSIDE
+    prompt = (f"{KEEP} {CONTEXT.get(k, CONTEXT.get(spot, ''))} {STYLE} {inside} Visible in this view: {placed(k)}. "
+              f"{ART.get(k, '')} {EXTRA.get(k, '')} No people anywhere. No text or lettering except where described above.")
     cmd = ["curl", "-s", "-X", "POST", "https://api.openai.com/v1/images/edits",
            "-H", "Authorization: Bearer " + open(KEY).read().strip(),
-           "-F", "model=gpt-image-1.5", "-F", "quality=high", "-F", "size=1536x1024", "-F", "input_fidelity=high",
+           "-F", "model=gpt-image-1.5", "-F", "quality=high", "-F", "size=1536x1024", "-F", "input_fidelity=high", "-F", f"n={N}",
            "-F", f"image[]=@{grey}/{k}.png", "-F", "prompt=" + prompt]
-    for attempt in range(3):
+    err = ""
+    for _ in range(3):
         res = subprocess.run(cmd, capture_output=True, text=True)
         try:
-            d = json.loads(res.stdout)
-            import base64
-            open(dst, "wb").write(base64.b64decode(d["data"][0]["b64_json"]))
+            for d, img in zip(dsts, json.loads(res.stdout)["data"]):
+                open(d, "wb").write(base64.b64decode(img["b64_json"]))
             return k + " ok"
         except Exception:
             err = res.stdout[:300]
     return k + " FAIL " + err
-keys = sys.argv[1:] or list(meta)
+
+
+keys = sys.argv[1:] or [k for k in meta if k not in DERIVED]
 with ThreadPoolExecutor(8) as ex:
-    for r in ex.map(job, keys): print(r, flush=True)
+    for r in ex.map(job, keys):
+        print(r, flush=True)
