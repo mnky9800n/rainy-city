@@ -4,6 +4,7 @@
 // fields (state s, timer t, facing) drive the pose.
 
 import { THREE, T, Geo, mesh, makeMat, GLOW, LIT, part } from "./gfx.js";
+import { SPELLS } from "./world.js";
 
 const RED = [0.5, 0.05, 0.07], DARK = [0.2, 0.02, 0.04], YEL = [1, 0.88, 0.2];
 const eyes = (g, y, z, dx, s, col) => {
@@ -259,6 +260,23 @@ export const VIEWS = {
       o.position.set(e.x, e.y + 0.25 + (locked ? 0 : Math.sin(t * 3 + e.id) * 0.1), e.z);
       can.rotation.y = t * 1.5; c.visible = locked; halo.visible = !locked;
     } };
+  },
+  // A spell book: open, turning slowly in the air, lit the colour of its spell.
+  tome: (e, G) => {
+    const o = new THREE.Group(), col = SPELLS[e.pid].col, m = makeMat({ double: true });
+    const b = mesh(m, (g) => {
+      for (const s of [-1, 1]) {
+        g.quad([0, 0, 0], [s * 0.3, 0.1, 0], [s * 0.3, 0.1, 0.42], [0, 0, 0.42], T.cover, col, 0.5);
+        g.quad([0, 0.02, 0.02], [s * 0.27, 0.12, 0.02], [s * 0.27, 0.12, 0.4], [0, 0.02, 0.4], T.paper, [1, 1, 1], 0.7);
+      }
+    }, o, 0, 0, -0.21);
+    b.rotation.x = -0.5;
+    const spin = new THREE.Group(); spin.add(b); o.add(spin);
+    const halo = glowCard("tome" + e.pid, 1.7, 1.7, T.glow, col.map((v) => v * 0.45)); halo.position.set(0, 0.25, 0); o.add(halo);
+    return { obj: o, update: (e, t) => {
+      o.position.set(e.x, e.y + 0.75 + Math.sin(t * 2.4 + e.id) * 0.1, e.z);
+      spin.rotation.y = t * 1.3 + e.id; halo.scale.setScalar(1 + Math.sin(t * 3 + e.id) * 0.12);
+    }, dispose() { m.dispose(); } };
   },
   treasure: (e) => {
     const o = new THREE.Group();

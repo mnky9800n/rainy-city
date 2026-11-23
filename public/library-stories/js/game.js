@@ -8,7 +8,7 @@
 // entity, and a rewind copies them back.
 
 import { THREE, RW, RH, shared, Particles } from "./gfx.js";
-import { LEVELS, TEXT, DECO, buildLevel, decoMats, isSolid, ONEWAY, SPIKE } from "./world.js";
+import { LEVELS, TEXT, SPELLS, DECO, buildLevel, decoMats, isSolid, ONEWAY, SPIKE } from "./world.js";
 import { makeLisa, ATK_TIME } from "./lisa.js";
 import { VIEWS, freeView } from "./actors.js";
 import { sfx } from "./audio.js";
@@ -49,7 +49,7 @@ export function loadSave() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; }
 }
 export function newGame() {
-  G.flags.clear(); G.has.book = G.has.charm = G.has.cloak = false; G.treasure = 0;
+  G.flags.clear(); G.has.book = G.has.charm = G.has.cloak = false; G.treasure = 0; G.lisa = null;
   loadLevel(0);
 }
 export function continueGame(s) {
@@ -85,7 +85,7 @@ const DEF = {
   cultist: { w: 0.7, h: 1.7, hp: 3, dmg: 1, enemy: 1 }, acolyte: { w: 0.7, h: 1.8, hp: 2, dmg: 1, enemy: 1 },
   imp: { w: 0.6, h: 0.7, hp: 2, dmg: 1, enemy: 1 }, thing: { w: 1.2, h: 1.0, hp: 4, dmg: 1, enemy: 1, heavy: 1 },
   brute: { w: 1.5, h: 2.5, hp: 14, dmg: 2, enemy: 1, heavy: 1 }, boss: { w: 1.6, h: 3, hp: 70, dmg: 1, enemy: 1, heavy: 1 },
-  drink: { w: 0.7, h: 0.9 }, treasure: { w: 0.7, h: 0.9 }, item: { w: 1, h: 2 }, note: { w: 1, h: 1.4 },
+  drink: { w: 0.7, h: 0.9 }, tome: { w: 0.8, h: 1.1 }, treasure: { w: 0.7, h: 0.9 }, item: { w: 1, h: 2 }, note: { w: 1, h: 1.4 },
   puzzle: { w: 1.2, h: 1.6 }, check: { w: 0.9, h: 1.6 }, exit: { w: 1.6, h: 2.8 }, sw: { w: 0.9, h: 1 },
   door: {}, secret: {}, flame: { w: 1 }, hint: { w: 7, h: 5 },
   missile: { w: 0.7, h: 0.5 }, bolt: { w: 0.45, h: 0.45 }, shock: { w: 0.8, h: 0.8 }, pillar: { w: 1.4, h: 10 },
@@ -97,7 +97,7 @@ function spawn(o) {
   const dir = d.enemy ? (id % 4) * PI / 2 : o.face === undefined ? -PI / 2 : o.face;
   const e = {
     id, type: o.t, x: o.x + 0.5, y: o.y, z, w: d.w || 1, h: d.h || 1, d: 0, vx: 0, vy: 0, vz: 0, dir,
-    hp: d.hp || 0, dmg: d.dmg || 0, enemy: !!d.enemy, heavy: !!d.heavy, s: 0, t: 0, c: 0, n: 0, hurt: 0,
+    hp: d.hp || 0, dmg: d.dmg || 0, enemy: !!d.enemy, heavy: !!d.heavy, s: 0, t: 0, c: 0, n: 0, hurt: 0, frz: 0,
     dead: false, deadTick: 0, born: G.tick, onGround: false, hitX: 0, hitZ: 0, hitCeil: false,
     hx: o.x + 0.5, hy: o.y, hz: z, tx: o.x + 0.5, ty: o.y, tz: z, swing: -1,
     lock: o.lock || "", flag: o.flag || "", pid: o.id || "", text: o.text || "", need: o.need || "",
@@ -128,7 +128,10 @@ function clearViews() {
 export function resetEnts() {
   clearViews();
   G.ents.length = 0; G.dyn.clear(); G.snaps.length = 0; G.rew = 0; G.boss = null; G.fx.clear();
+  // The spell book in her hand comes with her through a door and through a death.
+  const old = G.lisa;
   const L = G.lisa = {
+    spell: old ? old.spell : "", charges: old ? old.charges : 0,
     id: ++G.nid, type: "lisa", x: G.cpx, y: G.cpy, z: G.cpz, px: G.cpx, pz: G.cpz, w: 0.6, h: 1.7, vx: 0, vy: 0, vz: 0, dir: G.cpDir, hp: MAXHP, mana: MAXMANA, seq: "",
     onGround: false, hitX: 0, hitZ: 0, hitCeil: false, dead: false, deadT: 0, born: 0, deadTick: 0,
     inv: 0, dodge: 0, stun: 0, lockT: 0, atkT: 0, castT: 0, castCd: 0, dashT: 0, dashCd: 0, cloakT: 0, cloakCd: 0, rewCd: 0,
@@ -337,7 +340,8 @@ function tickLisa(L, I) {
     L.atkT = ATK_TIME; L.swing++; L.combo = L.comboT > 0 ? (L.combo + 1) % 3 : 0; L.comboT = 0.6; sfx("swing");
   }
   if (L.atkT > 0.07 && L.atkT < 0.24) swingHits(L);
-  if (I.castP && G.has.book && L.castCd <= 0 && L.stun <= 0) {
+  if (I.castP && L.charges > 0 && L.castCd <= 0 && L.stun <= 0) castTome(L);
+  else if (I.castP && G.has.book && L.castCd <= 0 && L.stun <= 0) {
     if (L.mana >= 2) {
       L.mana -= 2; L.castCd = 0.34; L.castT = 0.22;
       // The ray bends toward a target that is roughly ahead, up or down as needed.
@@ -360,6 +364,65 @@ function tickLisa(L, I) {
   if (L.onGround && fall < -14) { G.fx.burst(L.x, L.y, L.z, 5, 3, 0.3, 0.1, 0.5, 0.5, 0.6); sfx("land"); }
   if (block(Math.floor(L.x), Math.floor(L.y + 0.25), Math.floor(L.z)) === SPIKE && hurtLisa(1, L.x - Math.sin(L.dir), L.z - Math.cos(L.dir))) L.vy = 13;
   warp(L);
+}
+
+// A missile or a ray finding one of the cult's sigils on a wall.
+function trip(o) {
+  if (G.flags.has(o.flag)) return;
+  G.flags.add(o.flag); save(); sfx("unlock"); G.ui.toast("A seal breaks somewhere close.");
+}
+
+// A line of sparks from one point to another.
+function streak(x0, y0, z0, x1, y1, z1, jit, size, r, g, b) {
+  const n = Math.min(26, Math.ceil(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 0.7));
+  for (let i = 1; i <= n; i++) {
+    const k = i / n, j = () => (Math.random() - 0.5) * jit;
+    G.fx.spawn(x0 + (x1 - x0) * k + j(), y0 + (y1 - y0) * k + j(), z0 + (z1 - z0) * k + j(), 0, 0, 0, 0.3 + k * 0.15, size, r, g, b);
+  }
+}
+
+// Casts the spell in the book she is carrying and uses up one casting of it.
+function castTome(L) {
+  const sp = SPELLS[L.spell], ents = G.ents, hy = L.y + 1.1;
+  let done = false;
+  if (L.spell === "ray") {
+    const e = target(L, 22, 0.8, true);
+    let vx = Math.sin(L.dir), vy = 0, vz = Math.cos(L.dir);
+    if (e) { aim(L, e); vx = e.x - L.x; vy = e.y + e.h / 2 - hy; vz = e.z - L.z; const d = Math.hypot(vx, vy, vz) || 1; vx /= d; vy /= d; vz /= d; }
+    // It runs until it meets a wall and strikes everything it passes through.
+    let len = 0.5;
+    while (len < 24 && !solidAt(L.x + vx * len, hy + vy * len, L.z + vz * len)) len += 0.5;
+    for (let i = 1; i < ents.length; i++) {
+      const o = ents[i];
+      if (o.dead || !(o.enemy || o.type === "sw")) continue;
+      const dx = o.x - L.x, dy = o.y + o.h / 2 - hy, dz = o.z - L.z, along = dx * vx + dy * vy + dz * vz;
+      if (along < 0 || along > len + 0.5) continue;
+      const r = 0.6 + o.w / 2, px = dx - vx * along, py = dy - vy * along, pz = dz - vz * along;
+      if (px * px + pz * pz > r * r || Math.abs(py) > o.h / 2 + 0.6) continue;
+      if (o.enemy) hitEnemy(o, 5, vx, vz); else trip(o);
+    }
+    streak(L.x, hy, L.z, L.x + vx * len, hy + vy * len, L.z + vz * len, 0.15, 0.3, 0.8, 0.3, 1);
+    G.shake = Math.max(G.shake, 0.2); sfx("missile"); sfx("fire"); done = true;
+  } else {
+    // Both of the others work on whoever is close, nearest first.
+    const range = L.spell === "storm" ? 13 : 11, list = [];
+    for (let i = 1; i < ents.length; i++) { const o = ents[i]; if (o.enemy && !o.dead && Math.abs(o.y - L.y) < 9 && flat(o, L) < range && !(o.type === "boss" && o.s === 8)) list.push(o); }
+    list.sort((a, b) => flat(a, L) - flat(b, L));
+    if (L.spell === "storm") {
+      for (const o of list.slice(0, 4)) {
+        const d = flat(o, L) || 1;
+        streak(L.x, hy, L.z, o.x, o.y + o.h / 2, o.z, 0.5, 0.2, 1, 0.95, 0.35);
+        hitEnemy(o, 3, (o.x - L.x) / d, (o.z - L.z) / d);
+      }
+      if (list.length) { G.flash = Math.max(G.flash, 0.5); sfx("bolt"); sfx("slam"); done = true; }
+    } else {
+      for (const o of list) { o.frz = o.heavy ? 2.5 : 5; o.vx = o.vz = 0; G.fx.burst(o.x, o.y + o.h / 2, o.z, 8, 3, 0.6, 0.14, 0.55, 1, 0.9); }
+      if (list.length) { G.fx.burst(L.x, L.y + 0.4, L.z, 24, 11, 0.5, 0.16, 0.55, 1, 0.9); sfx("cloak"); done = true; }
+    }
+  }
+  if (!done) { L.castCd = 0.3; sfx("fizz"); return; }
+  L.castCd = 0.5; L.castT = 0.3;
+  if (--L.charges <= 0) { L.spell = ""; G.ui.toast(`${sp.name}: the last page goes blank.`); }
 }
 
 // The folded stacks. Where a corridor is joined to its twin, stepping across
@@ -566,8 +629,7 @@ const U = {
       const o = ents[i];
       if (o.dead || !(o.enemy || o.type === "sw") || !overlap(e, o)) continue;
       const v = Math.hypot(e.vx, e.vz) || 1;
-      if (o.enemy) hitEnemy(o, 2, e.vx / v, e.vz / v);
-      else if (!G.flags.has(o.flag)) { G.flags.add(o.flag); save(); sfx("unlock"); G.ui.toast("A seal breaks somewhere close."); }
+      if (o.enemy) hitEnemy(o, 2, e.vx / v, e.vz / v); else trip(o);
       hit = true;
     }
     if (hit) { kill(e); G.fx.burst(e.x, e.y + 0.25, e.z, 8, 6, 0.35, 0.14, 0.7, 1, 0.3); }
@@ -599,6 +661,14 @@ const U = {
     L.hp = Math.min(MAXHP, L.hp + 4); L.mana = MAXMANA; kill(e);
     G.fx.burst(e.x, e.y + 0.5, e.z, 12, 5, 0.5, 0.14, 0.8, 1, 1); sfx("drink"); G.ui.toast("A white Monster. Cold, somehow.");
   },
+  // A book with a spell in it. She picks it up by walking over it, unless
+  // that would mean dropping a different one, which is hers to decide.
+  tome(e, L) {
+    if (!overlap(e, L) || L.dead) return;
+    if (L.charges > 0 && L.spell !== e.pid) { G.prompt = "Swap for " + SPELLS[e.pid].name; G.promptE = e; return; }
+    if (L.charges >= 9) return;
+    takeTome(e, L);
+  },
   treasure(e, L) {
     if (locked(e) || !overlap(e, L)) return;
     G.treasure++; G.flags.add(e.tid); kill(e);
@@ -628,8 +698,16 @@ const U = {
   hint(e, L) { if (flat(e, L) < 5 && L.y < e.y + e.h && L.y + L.h > e.y && (e.need === "" || G.has[e.need])) G.hint = e.text; },
 };
 
+function takeTome(e, L) {
+  const sp = SPELLS[e.pid];
+  L.charges = L.spell === e.pid ? Math.min(9, L.charges + sp.n) : sp.n; L.spell = e.pid; kill(e);
+  G.fx.burst(e.x, e.y + 0.6, e.z, 14, 5, 0.5, 0.14, sp.col[0], sp.col[1], sp.col[2]); sfx("item");
+  G.ui.toast(`${sp.text} C or K to cast.`);
+}
+
 function use(e) {
   if (e.type === "note") G.ui.dialog(TEXT[e.text]);
+  else if (e.type === "tome") takeTome(e, G.lisa);
   else if (e.type === "puzzle") G.ui.puzzle(e.pid);
   else if (e.type === "exit") { sfx("door"); loadLevel(e.to, G.li); }
   else if (e.type === "secret") {
@@ -689,7 +767,14 @@ export function tick(I) {
     if (!G.sky && !FLIES[e.type] && (Math.abs(e.x - L.x) > 22 || Math.abs(e.z - L.z) > 22 || Math.abs(e.y - L.y) > 18)) continue;
     const u = U[e.type];
     if (!u) continue;
-    e.t -= DT; if (e.hurt > 0) e.hurt -= DT;
+    if (e.hurt > 0) e.hurt -= DT;
+    if (e.frz > 0) {
+      // Frozen: it does nothing and can be walked up to and hit.
+      e.frz -= DT;
+      if (G.tick % 10 === 0) G.fx.spawn(e.x + (Math.random() - 0.5) * e.w, e.y + Math.random() * e.h, e.z + (Math.random() - 0.5) * e.w, 0, 0.6, 0, 0.5, 0.1, 0.55, 1, 0.9);
+      continue;
+    }
+    e.t -= DT;
     u(e, L);
     if (e.enemy && !e.dead && e.s !== 8 && overlap(e, L)) hurtLisa(e.dmg, e.x, e.z);
   }
@@ -726,21 +811,23 @@ function offer(d, x, y, z, r, g, b, rad) {
 }
 for (let i = 0; i < NL - 1; i++) pick[i] = new Float32Array(7);
 
-const pivot = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
+const pivot = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), lead = [0, 0];
 
 // A free orbit camera, the way a modern third-person game does it. The
 // player aims it (mouse, drag, or Q and E); it circles a point at Lisa's
 // head that follows her smoothly, and the game only nudges it back behind
-// her after the player has left it alone for a while. Anything solid between
+// her once the player has left it alone for a moment. Anything solid between
 // the camera and her pulls it in at once; it eases back out when the way is clear.
 function moveCamera(dt) {
   const L = G.lisa, cam = G.cam;
   G.camHold = Math.max(0, G.camHold - dt);
-  if (G.camHold <= 0 && !L.dead && Math.hypot(L.vx, L.vz) > 3) {
+  const run = L.dead ? 0 : Math.hypot(L.vx, L.vz);
+  if (G.camHold <= 0 && run > 3) {
     const diff = wrap(L.dir - G.cyaw);
-    // Running at the camera leaves it alone, so she can come back toward it.
-    if (Math.abs(diff) < 2.2) G.cyaw += diff * Math.min(1, dt * 0.7);
-    G.cpitch += (0.3 - G.cpitch) * Math.min(1, dt * 0.8);
+    // It swings round behind her as she runs. Running at the camera leaves
+    // it alone, so she can come back toward it.
+    if (Math.abs(diff) < 2.5) G.cyaw += diff * Math.min(1, dt * 2.1);
+    G.cpitch += (0.3 - G.cpitch) * Math.min(1, dt * 1.5);
   }
   G.cyaw = wrap(G.cyaw);
   G.cpitch = Math.max(-0.55, Math.min(1.25, G.cpitch));
@@ -750,11 +837,14 @@ function moveCamera(dt) {
   if (G.camShift[0] || G.camShift[2]) G.lisaView.shift(G.camShift[0], G.camShift[1], G.camShift[2]);
   G.camShift[0] = G.camShift[1] = G.camShift[2] = 0;
   const want = G.sky ? 7 : 5.2, ty = L.y + 1.45;
-  if (G.camFresh) { pivot.set(L.x, ty, L.z); G.cdist = want; G.camFresh = false; }
+  if (G.camFresh) { pivot.set(L.x, ty, L.z); lead[0] = lead[1] = 0; G.cdist = want; G.camFresh = false; }
   else {
     // Quick to follow across the floor, slower up and down, so a jump does not jerk the view.
-    const kx = Math.min(1, dt * 14);
-    pivot.x += (L.x - pivot.x) * kx; pivot.z += (L.z - pivot.z) * kx; pivot.y += (ty - pivot.y) * Math.min(1, dt * 7);
+    // It also leads her a little, so there is more to see of where she is going.
+    const kx = Math.min(1, dt * 14), kl = Math.min(1, dt * 3);
+    const ok = !solidAt(L.x + L.vx * 0.12, ty, L.z + L.vz * 0.12) && L.dashT <= 0 ? 0.12 : 0;
+    lead[0] += (L.vx * ok - lead[0]) * kl; lead[1] += (L.vz * ok - lead[1]) * kl;
+    pivot.x += (L.x + lead[0] - pivot.x) * kx; pivot.z += (L.z + lead[1] - pivot.z) * kx; pivot.y += (ty - pivot.y) * Math.min(1, dt * 9);
   }
 
   // b points from the pivot back to the camera; r is to the camera's right.

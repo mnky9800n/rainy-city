@@ -38,6 +38,7 @@ body { display: flex; align-items: center; justify-content: center; font-family:
   display: flex; align-items: center; justify-content: center; color: var(--magic); overflow: hidden; }
 #items b u { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.75); text-decoration: none; }
 #items b.live { background: #3a2a7a; color: #fff; }
+#sp { margin-top: 0.4em; font-size: 0.9em; white-space: pre; }
 #tr { position: absolute; right: 1em; top: 0.9em; color: var(--magic2); }
 #boss { position: absolute; left: 12em; right: 12em; bottom: 1em; height: 1em; border: 0.125em solid #000; background: #1a0608; }
 #boss i { display: block; height: 100%; background: linear-gradient(#ff5a3a, #8a0a0a); }
@@ -96,7 +97,8 @@ a { color: var(--magic); }
 
   <div id="hud" hidden>
     <div id="bars"><div id="hp" class="pips"></div><div id="mp" class="pips"></div>
-      <div id="items"><b id="i-book" title="Magic missile">C</b><b id="i-charm" title="Turn back time">R<u></u></b><b id="i-cloak" title="Cloak of darkness">V<u></u></b></div></div>
+      <div id="items"><b id="i-book" title="Magic missile">C</b><b id="i-charm" title="Turn back time">R<u></u></b><b id="i-cloak" title="Cloak of darkness">V<u></u></b></div>
+      <div id="sp" class="t" hidden></div></div>
     <div id="tr" class="t"></div>
     <div id="boss" hidden><i></i><span>MEPHISTOPHELES</span></div>
     <div id="hint" class="t"></div>
@@ -117,7 +119,7 @@ a { color: var(--magic); }
     <b data-k="jump" style="right:1em;bottom:1.5em">JUMP</b>
     <b data-k="atk" style="right:7.2em;bottom:1.5em">HIT</b>
     <b data-k="dash" class="small" style="right:1em;bottom:7.6em">DASH</b>
-    <b data-k="cast" class="small" style="right:5.6em;bottom:7.6em">RAY</b>
+    <b data-k="cast" class="small" style="right:5.6em;bottom:7.6em">CAST</b>
     <b data-k="use" class="small" style="right:10.2em;bottom:7.6em">USE</b>
     <b data-k="cloak" class="small" style="right:1em;bottom:12.2em">CLOAK</b>
     <b data-k="rew" class="small" style="right:5.6em;bottom:12.2em">BACK</b>
@@ -142,7 +144,7 @@ a { color: var(--magic); }
       <b>Space / Z</b><span>jump, and again in the air</span>
       <b>X / J</b><span>swing the book (three in a row hits harder)</span>
       <b>Shift / L</b><span>dash, and nothing can hit you while you do</span>
-      <b>C / K</b><span>magic missile, once you have the book</span>
+      <b>C / K</b><span>cast: the spell book in your hand, or the magic missile</span>
       <b>R / U</b><span>turn back three seconds, once you have the charm</span>
       <b>V / I</b><span>the cloak of darkness, once you have it</span>
       <b>F / Enter</b><span>read, examine, go through a door, push a wall</span>

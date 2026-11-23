@@ -80,6 +80,16 @@ you bump `three` in `package.json`, copy the two `three.*.min.js` files again.
   It reads `/rain.mp3`, `/thunder.mp3`, `/fonts/` and the walkthrough stills
   by root-absolute path.
 
+- Lisa's head is her photo on a tube (John preferred it to a modelled face).
+  Her rig in `js/lisa.js` has hips, a two-part spine, neck, wrists and ankles;
+  standing still she cycles through the `FIDGET` list.
+- Spell books (`tome` entities, `SPELLS` in `js/world.js`, plan characters
+  `r`, `s`, `w`) give a few castings of one spell on the cast key; she holds
+  one at a time. Hoarfrost sets `frz` on an enemy, and `tick` skips it while
+  that runs.
+- In a plan, a furniture character wins over a legend entry with the same
+  letter, so a place must not reuse `P B b % +` for its own things.
+
 ## Adding a landmark building
 
 A landmark is a named, one-of-a-kind building with a popup and a catalog entry.

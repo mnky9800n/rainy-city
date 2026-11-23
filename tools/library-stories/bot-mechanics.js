@@ -46,6 +46,23 @@
     let L = put(16.5, 6, 37.5); L.hp = 1; L.inv = 0; run(90); out.deadInEmbers = L.dead;
     run(200); L = G.lisa; out.respawn = { x: r1(L.x), z: r1(L.z), hp: L.hp };
     put(55.5, 6, 31.5); go(55.5, 24, 160); out.sealHolds = r1(L.z);
+    // Spell books. Walking over one takes it; a different one has to be asked for.
+    const cs = G.ents.filter((e) => e.type === "cultist"), far = (e, x, z) => { e.x = x; e.z = z; e.y = 6; e.s = 3; e.t = 99; e.vx = e.vz = 0; e.hp = 3; e.dead = false; e.frz = 0; };
+    const tr = find("tome", (e) => e.pid === "ray"), tf = find("tome", (e) => e.pid === "frost");
+    L = put(tr.x, tr.y, tr.z); run(2); out.took = [L.spell, L.charges];
+    put(tf.x, tf.y, tf.z); run(2); out.swap = G.prompt; step({ useP: true }); out.swapped = [L.spell, L.charges];
+    // hoarfrost: everyone near stops, and stays stopped
+    put(57, 6, 40); cs.forEach((c, i) => far(c, 57 + (i - 1.5) * 3, 45)); cs[0].s = 0; cs[0].t = 0;
+    step({ castP: true }); const x0 = cs[0].x, z0 = cs[0].z; run(60);
+    out.frost = { frozen: cs.filter((c) => c.frz > 0).length, moved: r1(Math.hypot(cs[0].x - x0, cs[0].z - z0)), hp: L.hp, left: L.charges };
+    // the purple ray goes through two in a line
+    L.spell = "ray"; L.charges = 3; L.castCd = 0; put(57, 6, 40); L.dir = 0; far(cs[0], 57, 44); far(cs[1], 57, 47); far(cs[2], 51, 40); far(cs[3], 63, 40);
+    step({ castP: true }); out.ray = { hit: [cs[0].dead, cs[1].dead], missed: [cs[2].hp, cs[3].hp], left: L.charges };
+    // chain lightning takes whoever is near, whichever way she faces
+    L.spell = "storm"; L.charges = 1; L.castCd = 0; L.dir = PI;
+    step({ castP: true }); out.storm = { hp: [cs[2].hp, cs[3].hp], spell: L.spell, left: L.charges };
+    // with no book in hand the cast key goes back to the missile
+    run(40); const mana = L.mana; step({ castP: true }); out.missile = !!find("missile") && L.mana < mana;
   }
   if (lvl === 2) {
     // The folded stacks: the middle of the room, and the corners of each way out.
@@ -58,6 +75,8 @@
     east(); north();            // a wrong turn: the count goes back to nothing
     east(); east(); north(); west();
     out.stacks = { log, solved: G.flags.has("stacks") };
+    // the thing beside the sigil would draw the missile to itself; it is not what is being tested
+    G.ents.forEach((e) => { if (e.type === "thing") e.dead = true; });
     const z = find("sw"); put(z.x - 6, 6, z.z + 5); L.dir = Math.atan2(6, -5); run(5); step({ castP: true }); run(40); out.sw3 = G.flags.has("sw3");
   }
   if (lvl === 3) {

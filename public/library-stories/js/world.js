@@ -34,7 +34,7 @@ const FURN = { P: 1, B: 1, b: 1, "%": 1, "+": 1 };
 // Things every place has. A place adds its own notes, puzzles, doors and signs.
 const OL = {
   S: ["start"], L: ["lamp"], T: ["torch"], c: ["cultist"], a: ["acolyte"], i: ["imp"], t: ["thing"],
-  d: ["drink"], g: ["treasure"], K: ["check"], W: ["win"], Y: ["banner"], F: ["flame"], "?": ["secret", {}, "."],
+  d: ["drink"], g: ["treasure"], r: ["tome", { id: "ray" }], s: ["tome", { id: "storm" }], w: ["tome", { id: "frost" }], K: ["check"], W: ["win"], Y: ["banner"], F: ["flame"], "?": ["secret", {}, "."],
 };
 const YAW = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
 
@@ -154,20 +154,20 @@ const THEMES = {
 function hub() {
   const m = plan([
     "##############################",
-    "#;;;;;;;;;;;;;;a;;;;;;;;;;;H4#",
+    "#;;;;;;;;c;;;;;a;;;;;i;;;;;H4#",
     "#;;;L;;;;;;;;;;;;;;;;;;L;;;;##",
-    "#;;;;;;;;;;;;;;;;;;;;;;;;;;;;#",
+    "#;;;;;;;;;;;;;;;;;;;;;c;;;;r;#",
     "#####;;;P;;;;;L;;;;;P;;;;;;;;#",
-    "#,n,#;;;;;;;;;;;;;;;;;;;;;;L;#",
-    "#,d,.;;;;;;;;;%%;;;;;;;;;;;;;#",
+    "#,n,#;;;;;t;;;;;;;;;;;;;;;;L;#",
+    "#,d,.;;;;;;;;;%%s;;i;;;;;;;;;#",
     "#?###;;;L;;;;;p;;;;;;L;;;;;;;#",
-    "#g###;;;c;;;;;;;;;;;;;;;;;;;;#",
+    "#g###;;;c;;;;;;;;c;;;;;;;;a;;#",
     "#####;;;;;BBB;;;;BBB;;;;;;;;;#",
     "#1A..;;;;;L;;;;K;;;L;;;;;;;;;#",
     "#.A..;;;;;BBB;;;;BBB;;;;;;;;;#",
-    "#####;;;;L;;;;;;c;;;;;L;;;;;;#",
+    "#####;;;;L;;;;;;c;;;;;L;;;;w;#",
     "#3E..;;;P;;+;;;;;;+;;P;;;.D.2#",
-    "#.E..;;;;;;;;;;;;;;;;;;;;.D..#",
+    "#.E..;;;c;;;;;;;;;;;c;;;;.D..#",
     "#####;W;;;W;;;;;;;W;;;W;;#####",
     "#############....#############",
     "#############.hS.#############",
@@ -194,21 +194,21 @@ function burnt() {
   const m = plan([
     "############################",
     "############################",
-    "#:::#;;;;;;;;;;;;;;;########",
-    "#:I:.;;;;L;;;;a;;L;;########",
-    "#:j:#^^^^^^^^^^^#;;;########",
-    "##:##^^;;;^^^^^^#;;;########",
+    "#:::#;;c;;;;i;;;;;;;########",
+    "#:I:.;;;;L;;;;a;;L;r########",
+    "#:j:#^^^^^^^^^^^#;a;########",
+    "##:##^^;w;^^^^^^#;;;########",
     "##.##^^;n;^g^^^i#;;;########",
     "##.##^^;;;^^^^^^#;;;########",
     "##.##^^^;^^^^^^^#;;;########",
     "#0...;;;;^^^^^^^^MMM#,,,,,##",
     "#.L.c;;;;^^i^^^^^;;;.,,a,,##",
     "####^^^;^^^^^^^^^;t;#,,D,,##",
-    "####^^^;;;;c;;;;;;;;########",
+    "####^^^;;;;c;;;c;;;;########",
     "####^^^^^^^^^^^^^;;;########",
-    "####^^^^^^^^^^^^^;p;?gd#####",
+    "####^^^^^^i^^^^^^;p;?gd#####",
     "####^^^^^^^^^^^^^;L;########",
-    "####^^^^^^^^^^^^^;;;########",
+    "####^^^^^^^^^^^^^;;t########",
     "############################",
   ], {
     0: exit(0), M: door("moons"), p: ["puzzle", { id: "moons" }], n: ["note", { text: "moonNote" }], D: ["drink", { lock: "moons" }],
@@ -234,11 +234,11 @@ const FOLD = [
   "#########.######.#",
   "#########.######.#",
   "#########.######.#",
-  "######:::::::###L#",
+  "######t::::::###L#",
   "======:::::::###.#",
   "######:::::::###.#",
   "##....:::L:::....#",
-  "##.###:::::::#####",
+  "##.###:::i:::#####",
   "##.###::n::::Z....",
   "##.###:::::::#####",
   "##L######.########",
@@ -251,19 +251,19 @@ const FOLD = [
 function drowned() {
   const bx = 8, bz = 11;
   const left = (i) => (i < 6 ? "#..#####" : i === 6 ? "#..=====" : "########");
-  const hall = ["#;;;;;;#", "#;L;;;;#", "#;;;;P;#", ".;;U;;;#", "#;;;;;;#", "#;P;;I;#", "#;;;;L;#", "#;;d;;;#", "#####?##", "#####g##"];
+  const hall = ["#;;;;a;#", "#;L;;;;#", "#;;;;P;#", ".;;U;;;#", "#w;;;;;#", "#;P;;I;#", "#;;;;L;#", "#;;d;;;#", "#####?##", "#####g##"];
   const right = (i) => (i < 6 ? "####.###" : i === 6 ? "####H###" : hall[i - 7]);
   const m = plan([
     "##################################",
-    "####~~~~B~~~~~~###################",
+    "####~~~~B~~~a~~###################",
     "#gd?~::~~~~~:z~####,,,,,,#########",
-    "####~::~~+~~::~####,,p,,,#########",
+    "####~::~~+~~t:~####,,p,,,#########",
     "#0..:::::::~~~:A...,,,,,,C..######",
     "#.L.::c::~~~~~:A...,D,G,,C..######",
-    "####~~~~~~~i~~~####,,,L,,#..######",
-    "####~B~~~::~~~~####,,,,,,#..######",
+    "####~~~~~~~i~~~####,s,L,,#..######",
+    "####~B~~~:c~~~~####,,,c,,#..######",
     "##########################..######",
-    "#.....L.....c...L...a...K......###",
+    "#.....L.....c...Li..a...K......###",
     "#..###########################.###",
     ...FOLD.map((row, i) => left(i) + row + right(i)),
     "##################################",
@@ -300,25 +300,25 @@ function drowned() {
 function grown() {
   const m = plan([
     "############################",
-    "#######OOOOOOOOOOOOO########",
-    "#######OOOOPOOOOtOOO#eeeee##",
+    "#######OOOcOOOOOiOOO########",
+    "#######OOOOPOOOOtOOO#eeeae##",
     "#0..kkkOOOOOOOOOOOOO.eepee##",
     "#.T.kkkOOtOOOOPOOOOO#eeLee##",
-    "#.##?##OOOOOOOOOOOiO#eYeee##",
+    "#.##?##OOOOOOOcOOOiO#eYece##",
     "#.#gd##OPOOOOnOOOOOO###R####",
-    "#.#####OOOOOOOOOaOOO#OOOOO##",
-    "#.#####OOOOLOOOOOOOO#OOTOO##",
-    "#.###################OOBOO##",
-    "#.###################OOOOO##",
-    "#.###################OGOOO##",
+    "#.#####OOOOOcOOOaOOO#OsOOO##",
+    "#.#####OOOOLOOrOOOcO#OOTOO##",
+    "#.###################OOUOO##",
+    "#c###################OOOOO##",
+    "#.###################OGOOt##",
     "#.###################OOdOO##",
     "#.#####################.####",
-    "#.kkFkkFkkFkkkkkkkkkH,,I,,##",
+    "#.kkFkkFkkFkikkkkkkkH,,I,,##",
     "#####################,,h,,##",
     "############################",
   ], {
     0: exit(0), n: ["note", { text: "ringNote" }], p: ["puzzle", { id: "rings" }], R: door("rings"), I: ["item", { id: "cloak" }], H: door("has_cloak"),
-    B: ["brute", { flag: "brute4" }], G: ["treasure", { lock: "brute4" }], g: ["treasure", {}, "k"], d: ["drink", {}, "k"],
+    U: ["brute", { flag: "brute4" }], G: ["treasure", { lock: "brute4" }], g: ["treasure", {}, "k"], d: ["drink", {}, "k"],
     h: hint("V or I: the cloak of darkness. While it holds, nothing can touch you, fire included.", "cloak"),
   }, {
     id: "grown", base: 9, h: 20, sky: 16,
@@ -332,6 +332,7 @@ function roof() {
   const m = new MapB(60, 24, 24, true);
   m.r(0, 0, 60, 3, WALL).r(0, 3, 60, 1, WALL, 0, 1).r(0, 3, 60, 1, WALL, 23, 24).r(0, 3, 1, 1, WALL).r(59, 3, 1, 1, WALL);
   m.o("start", 6, 3).plat(11, 6, 6, 9, 15).plat(43, 6, 6, 9, 15).plat(22, 8, 16, 9, 15).plat(27, 6, 6, 3, 7).plat(27, 6, 6, 17, 21);
+  m.o("tome", 14, 6, { id: "storm" }).o("tome", 46, 6, { id: "frost" }).o("tome", 30, 3, { id: "ray", z: 19 });
   m.o("drink", 29, 8).o("drink", 54, 3, { z: 5 }).o("drink", 8, 3, { z: 19 }).o("boss", 44, 9);
   return { name: "The Roof", theme: "roof", map: m };
 }
@@ -347,6 +348,14 @@ export const TEXT = {
   got_book: "The Book of Magic Spells.\n\nOne page is still warm. You read it once and it stays read: magic missile, a purple ray from the palms.\n\nPress C or K to cast. It spends focus, and focus comes back on its own.",
   got_charm: "The Charm of the Apocrypha.\n\nA silver and red pentagram on a chain. Worn, it turns back the last three seconds, for you and for everything near you.\n\nPress R or U. It will even take back a death, if you are quick.",
   got_cloak: "The Cloak of Darkness.\n\nIt shrouds the wearer from harm. Fire and claws pass through you while it holds, and the things hunting you lose sight of you.\n\nPress V or I.",
+};
+
+// The loose books lying about the library. Each holds one spell and a few
+// castings of it; she carries one at a time and it goes off on the cast key.
+export const SPELLS = {
+  ray: { name: "Purple Ray", n: 3, col: [0.8, 0.3, 1], text: "A purple ray. It goes through everything in a line." },
+  storm: { name: "Chain Lightning", n: 3, col: [1, 0.95, 0.35], text: "Chain lightning. It finds up to four of them at once." },
+  frost: { name: "Hoarfrost", n: 2, col: [0.55, 1, 0.9], text: "Hoarfrost. Everything near you stops where it stands." },
 };
 
 export const DECO = { win: 1, torch: 1, lamp: 1, banner: 1, sign: 1 };

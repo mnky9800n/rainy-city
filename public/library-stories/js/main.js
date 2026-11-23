@@ -5,7 +5,7 @@ import { RW, RH, initTextures, initMaterials, makeRenderer } from "./gfx.js";
 import { G, DT, MAXHP, MAXMANA, CLOAK_CD, REW_CD, initGame, newGame, continueGame, loadSave, loadLevel, tick, frame, solved, canRewind } from "./game.js";
 import { audioStart, sfx, setMuted, isMuted, setMood } from "./audio.js";
 import { PUZZLES, openPuzzle, puzzleClick, puzzleKey } from "./puzzles.js";
-import { LEVELS } from "./world.js";
+import { LEVELS, SPELLS } from "./world.js";
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage"), pz = $("pz");
@@ -102,7 +102,7 @@ addEventListener("resize", fit);
 // Looking around. With a mouse, clicking the picture captures the pointer and
 // moving it aims the camera, as in any modern third-person game; Escape lets
 // go and pauses. With a finger, dragging across the picture does the same.
-const aim = (dx, dy) => { G.cyaw -= dx * 0.0026; G.cpitch += dy * 0.002; G.camHold = 3; };
+const aim = (dx, dy) => { G.cyaw -= dx * 0.0026; G.cpitch += dy * 0.002; G.camHold = 1.2; };
 let dragId = -1, dragX = 0, dragY = 0;
 stage.addEventListener("pointerdown", (ev) => {
   if (state !== "play" || ev.target.id !== "gl") return;
@@ -143,7 +143,7 @@ G.ui = {
 
 // ---------------------------------------------------------------- HUD
 
-const hud = { hp: -1, mp: -2, tr: -1, hint: null, prompt: null, boss: -2, rew: null, dead: null, items: "" };
+const hud = { hp: -1, mp: -2, tr: -1, hint: null, prompt: null, boss: -2, rew: null, dead: null, items: "", sp: "" };
 function pips(id, n) { const el = $(id); for (let i = 0; i < n; i++) el.appendChild(document.createElement("i")); }
 function setPips(id, v) { const k = $(id).children; for (let i = 0; i < k.length; i++) k[i].className = i < v ? "on" : ""; }
 
@@ -160,6 +160,13 @@ function drawHud() {
     $("i-charm").lastElementChild.style.height = cd(L.rewCd, REW_CD) * 12.5 + "%";
     $("i-cloak").lastElementChild.style.height = cd(L.cloakCd, CLOAK_CD) * 12.5 + "%";
     $("i-cloak").className = L.cloakT > 0 ? "live" : "";
+  }
+  const sp = L.charges > 0 ? L.spell + L.charges : "";
+  if (sp !== hud.sp) {
+    hud.sp = sp;
+    const el = $("sp"), d = SPELLS[L.spell];
+    el.hidden = !sp;
+    if (sp) { el.textContent = `C  ${d.name}  ${"\u25AE".repeat(L.charges)}`; el.style.color = `rgb(${d.col.map((v) => Math.round(v * 255)).join(",")})`; }
   }
   if (G.treasure !== hud.tr) { hud.tr = G.treasure; $("tr").textContent = G.treasure ? "❖ " + G.treasure : ""; }
   if (G.hint !== hud.hint) $("hint").textContent = hud.hint = G.hint;
@@ -181,7 +188,7 @@ function loop(now) {
   if (state === "title" || state === "story" || !G.lisa) return;
   if (state === "play") {
     I.mx = (I.right ? 1 : 0) - (I.left ? 1 : 0); I.mz = (I.up ? 1 : 0) - (I.down ? 1 : 0);
-    if (I.camL || I.camR) { G.cyaw += ((I.camL ? 1 : 0) - (I.camR ? 1 : 0)) * 2.4 * dt; G.camHold = 2; }
+    if (I.camL || I.camR) { G.cyaw += ((I.camL ? 1 : 0) - (I.camR ? 1 : 0)) * 2.4 * dt; G.camHold = 1; }
     acc += dt;
     let n = 0;
     while (acc >= DT && n < 5 && state === "play") { tick(I); clearEdges(); acc -= DT; n++; }
