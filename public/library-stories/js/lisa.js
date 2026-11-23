@@ -1,12 +1,13 @@
 // Lisa. Her picture in the library is projected straight onto a low-poly
-// body: the face, the hair, the blouse and cardigan, the long plaid skirt,
+// body: the hair, the blouse and cardigan, the long plaid skirt,
 // the slouched socks, the book under one arm. The cardigan is pushed toward
 // violet so she reads as purple and blue. Her limbs are rigid tubes on joints;
 // her hair, skirt and cloak are cloth that trails behind her.
 
 import { THREE, T, mesh, makeMat, Cloth, GLOW } from "./gfx.js";
 
-const SKIN = [0.97, 0.8, 0.72], DIM = [0.75, 0.75, 0.75];
+const SKIN = [0.97, 0.8, 0.72], DIM = [0.75, 0.75, 0.75], WHITE = [1, 1, 1];
+const EYE = [0.95, 0.95, 1], IRIS = [0.3, 0.45, 0.85], DARK = [0.08, 0.05, 0.1], BROW = [0.55, 0.35, 0.45], BLUSH = [1, 0.62, 0.62], NOSE = [0.9, 0.72, 0.65], LIP = [0.8, 0.32, 0.4];
 export const ATK_TIME = 0.3;
 
 export function makeLisa(scene) {
@@ -20,10 +21,30 @@ export function makeLisa(scene) {
     g.tube({ y0: 0.26, y1: 0.46, r0: [0.15, 0.1], r1: [0.165, 0.085], cell: T.torso, back: T.knit, v0: 0.55, cap: "t" });
     g.tube({ y0: 0.44, y1: 0.56, r0: [0.042, 0.042], col: SKIN });
   }, body, 0, 0.08, 0);
+  // Her face is modelled, not photographed: a skin-coloured head with eyes,
+  // brows, a nose and lips as shapes of their own, and hair built round it.
   const head = mesh(mat, (g) => {
-    g.tube({ n: 8, y0: 0, y1: 0.09, r0: [0.05, 0.06], r1: [0.082, 0.09], cell: T.face, back: T.hair, v1: 0.4, cap: "b" });
-    g.tube({ n: 8, y0: 0.09, y1: 0.19, r0: [0.082, 0.09], r1: [0.086, 0.096], cell: T.face, back: T.hair, v0: 0.4, v1: 0.85 });
-    g.tube({ n: 8, y0: 0.19, y1: 0.25, r0: [0.086, 0.096], r1: [0.05, 0.06], cell: T.face, back: T.hair, v0: 0.85, cap: "t" });
+    g.tube({ n: 8, y0: 0, y1: 0.09, r0: [0.048, 0.058], r1: [0.08, 0.088], col: SKIN, back: T.hair, backCol: WHITE, cap: "b" });
+    g.tube({ n: 8, y0: 0.09, y1: 0.19, r0: [0.08, 0.088], r1: [0.085, 0.094], col: SKIN, back: T.hair, backCol: WHITE });
+    g.tube({ n: 8, y0: 0.19, y1: 0.25, r0: [0.088, 0.098], r1: [0.05, 0.06], cell: T.hair, cap: "t" });
+    for (const s of [-1, 1]) {
+      const x = s * 0.034;
+      // eye: white, iris, pupil, a lash line above and a brow above that
+      g.quad([x - 0.017, 0.126, 0.0885], [x + 0.017, 0.126, 0.0885], [x + 0.017, 0.146, 0.0895], [x - 0.017, 0.146, 0.0895], T.white, EYE);
+      g.quad([x - 0.008, 0.127, 0.0895], [x + 0.008, 0.127, 0.0895], [x + 0.008, 0.145, 0.0905], [x - 0.008, 0.145, 0.0905], T.white, IRIS);
+      g.quad([x - 0.004, 0.131, 0.0905], [x + 0.004, 0.131, 0.0905], [x + 0.004, 0.141, 0.091], [x - 0.004, 0.141, 0.091], T.white, DARK);
+      g.box(x - 0.02, 0.145, 0.082, x + 0.02, 0.151, 0.093, { col: DARK });
+      g.box(x - 0.022, 0.16, 0.08, x + 0.02, 0.167, 0.094, { cell: T.hair, col: BROW });
+      // a little colour high on the cheek
+      g.quad([x - 0.014 + s * 0.012, 0.094, 0.0845], [x + 0.014 + s * 0.012, 0.094, 0.0845], [x + 0.014 + s * 0.012, 0.112, 0.086], [x - 0.014 + s * 0.012, 0.112, 0.086], T.white, BLUSH);
+      // locks of hair framing the face
+      g.box(s * 0.1 - 0.022, 0.0, 0.0, s * 0.1 + 0.022, 0.2, 0.082, { cell: T.hair });
+    }
+    g.box(-0.012, 0.094, 0.08, 0.012, 0.136, 0.108, { col: NOSE, taper: 0.45 });
+    g.box(-0.02, 0.064, 0.074, 0.02, 0.071, 0.091, { col: LIP });
+    g.box(-0.016, 0.071, 0.074, 0.016, 0.077, 0.092, { col: LIP });
+    // the fringe across her forehead
+    g.box(-0.09, 0.182, 0.05, 0.09, 0.215, 0.1, { cell: T.hair });
   }, torso, 0, 0.54, 0);
   head.scale.setScalar(1.15);
 

@@ -25,7 +25,7 @@ export const G = {
   cp: 0, cpx: 0, cpy: 0, cpz: 0, cpDir: PI / 2, camShift: [0, 0, 0], snaps: [], rew: 0, shake: 0, flash: 0, bolt: 6, prompt: null, promptE: null, hint: "",
   boss: null, god: false, sky: false, built: null, scene: null, cam: null, fx: null, lisaView: null,
   // The camera: which way it looks, and how long ago the player turned it by hand.
-  cyaw: PI / 2, camHold: 0, camFresh: true, camClose: false,
+  cyaw: PI / 2, cpitch: 0.3, cdist: 5, camHold: 0, camFresh: true, camClose: false,
   ui: { dialog() {}, puzzle() {}, toast() {}, ending() {}, level() {} },
 };
 
@@ -143,7 +143,7 @@ export function resetEnts() {
     if (o.t === "boss") { G.boss = e; e.t = 2.5; }
     if (o.t === "check" && Math.abs(e.x - G.cpx) < 0.1) G.cp = e.id;
   });
-  G.cyaw = G.cpDir; G.camHold = 0; G.camFresh = true;
+  G.cyaw = G.cpDir; G.cpitch = 0.3; G.camHold = 0; G.camFresh = true;
   G.lisaView.reset();
 }
 
@@ -632,7 +632,7 @@ const U = {
     G.cp = e.id; G.cpx = e.x; G.cpy = e.y; G.cpz = e.z; G.cpDir = L.dir; L.hp = Math.min(MAXHP, L.hp + 2);
     sfx("check"); G.ui.toast("Reading lamp lit. You will wake here.");
   },
-  hint(e, L) { if (flat(e, L) < 3.5 && L.y < e.y + e.h && L.y + L.h > e.y && (e.need === "" || G.has[e.need])) G.hint = e.text; },
+  hint(e, L) { if (flat(e, L) < 5 && L.y < e.y + e.h && L.y + L.h > e.y && (e.need === "" || G.has[e.need])) G.hint = e.text; },
 };
 
 function use(e) {
@@ -728,52 +728,53 @@ function offer(d, x, y, z, r, g, b, rad) {
 }
 for (let i = 0; i < NL - 1; i++) pick[i] = new Float32Array(7);
 
-const camAt = new THREE.Vector3(), camTo = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
+const pivot = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
 
-// The camera rides behind Lisa. It swings round to follow the way she runs,
-// unless the player has just turned it by hand, and it stops short of
-// anything solid between it and her.
+// A free orbit camera, the way a modern third-person game does it. The
+// player aims it (mouse, drag, or Q and E); it circles a point at Lisa's
+// head that follows her smoothly, and the game only nudges it back behind
+// her after the player has left it alone for a while. Anything solid between
+// the camera and her pulls it in at once; it eases back out when the way is clear.
 function moveCamera(dt) {
-  const L = G.lisa, cam = G.cam, boss = G.boss && !G.boss.dead ? G.boss : null;
+  const L = G.lisa, cam = G.cam;
   G.camHold = Math.max(0, G.camHold - dt);
-  if (G.camHold <= 0 && !L.dead) {
-    if (boss) G.cyaw += wrap(Math.atan2(boss.x - L.x, boss.z - L.z) - G.cyaw) * Math.min(1, dt * 1.6);
-    else if (Math.hypot(L.vx, L.vz) > 2) {
-      const diff = wrap(L.dir - G.cyaw);
-      // Running at the camera leaves it alone, so she can come back toward it.
-      if (Math.abs(diff) < 2.3) G.cyaw += diff * Math.min(1, dt * 1.3);
-    }
+  if (G.camHold <= 0 && !L.dead && Math.hypot(L.vx, L.vz) > 3) {
+    const diff = wrap(L.dir - G.cyaw);
+    // Running at the camera leaves it alone, so she can come back toward it.
+    if (Math.abs(diff) < 2.2) G.cyaw += diff * Math.min(1, dt * 0.7);
+    G.cpitch += (0.3 - G.cpitch) * Math.min(1, dt * 0.8);
   }
   G.cyaw = wrap(G.cyaw);
-  const fx = Math.sin(G.cyaw), fz = Math.cos(G.cyaw), dist = G.sky ? 6.2 : 4.3;
-  const hx = L.x, hy = L.y + 1.3, hz = L.z;
-  // Walk out from her head toward where the camera wants to be and stop short
-  // of the first block. If a low line is cut short, try looking down from
-  // higher up, and keep whichever line gets furthest. The camera never goes
-  // inside a wall; with her back to one it comes right up behind her head,
-  // and then she is not drawn, so the view is her own.
-  let k = 0, rise = 0;
-  for (const up of G.sky ? [1.9] : [1.2, 2.4, 3.4]) {
-    let q = 1;
-    for (let i = 1; i <= 16; i++) {
-      if (solidAt(hx - fx * dist * i / 16, hy + up * i / 16, hz - fz * dist * i / 16)) { q = (i - 1.4) / 16; break; }
-    }
-    if (q > k + 0.01) { k = q; rise = up; }
-    if (q > 0.8) break;
-  }
-  k = Math.max(0.03, k);
-  G.camClose = dist * k < 1.1;
-  camTo.set(hx - fx * dist * k, hy + rise * k, hz - fz * dist * k);
-  // A join in the folded stacks moves the camera by exactly as much as it moved her.
-  camAt.x += G.camShift[0]; camAt.y += G.camShift[1]; camAt.z += G.camShift[2];
+  G.cpitch = Math.max(-0.55, Math.min(1.25, G.cpitch));
+
+  // A join in the folded stacks moves the view by exactly as much as it moved her.
+  pivot.x += G.camShift[0]; pivot.y += G.camShift[1]; pivot.z += G.camShift[2];
   if (G.camShift[0] || G.camShift[2]) G.lisaView.shift(G.camShift[0], G.camShift[1], G.camShift[2]);
   G.camShift[0] = G.camShift[1] = G.camShift[2] = 0;
-  if (G.camFresh) { camAt.copy(camTo); G.camFresh = false; } else camAt.lerp(camTo, Math.min(1, dt * 9));
+  const want = G.sky ? 7 : 5.2, ty = L.y + 1.45;
+  if (G.camFresh) { pivot.set(L.x, ty, L.z); G.cdist = want; G.camFresh = false; }
+  else {
+    // Quick to follow across the floor, slower up and down, so a jump does not jerk the view.
+    const kx = Math.min(1, dt * 14);
+    pivot.x += (L.x - pivot.x) * kx; pivot.z += (L.z - pivot.z) * kx; pivot.y += (ty - pivot.y) * Math.min(1, dt * 7);
+  }
+
+  // b points from the pivot back to the camera; r is to the camera's right.
+  const cp = Math.cos(G.cpitch), bx = -Math.sin(G.cyaw) * cp, by = Math.sin(G.cpitch), bz = -Math.cos(G.cyaw) * cp;
+  const rx = -Math.cos(G.cyaw) * 0.28, rz = Math.sin(G.cyaw) * 0.28;
+  let free = want;
+  for (let d = 0.3; d <= want; d += 0.2) {
+    const x = pivot.x + bx * d, y = pivot.y + by * d, z = pivot.z + bz * d;
+    // Probes to either side and above, so the view does not clip a wall or a ceiling it is sliding along.
+    if (solidAt(x, y, z) || solidAt(x + rx, y, z + rz) || solidAt(x - rx, y, z - rz) || solidAt(x, y + 0.3, z)) { free = Math.max(0.15, d - 0.5); break; }
+  }
+  G.cdist = free < G.cdist ? free : G.cdist + (free - G.cdist) * Math.min(1, dt * 3.5);
+  // Right up behind her head she is not drawn, so the view is her own.
+  G.camClose = G.cdist < 0.9;
   G.shake = Math.max(0, G.shake - dt);
   const sh = G.shake * 0.3;
-  cam.position.set(camAt.x + (Math.random() - 0.5) * sh, camAt.y + (Math.random() - 0.5) * sh, camAt.z + (Math.random() - 0.5) * sh);
-  const lift = boss ? Math.max(0, Math.min(3, (boss.y - L.y) * 0.3)) : 0;
-  cam.lookAt(L.x + fx * 2, L.y + 1.25 + lift, L.z + fz * 2);
+  cam.position.set(pivot.x + bx * G.cdist + (Math.random() - 0.5) * sh, pivot.y + by * G.cdist + (Math.random() - 0.5) * sh, pivot.z + bz * G.cdist + (Math.random() - 0.5) * sh);
+  cam.lookAt(pivot.x - bx, pivot.y - by + 0.2, pivot.z - bz);
   cam.updateMatrixWorld();
 }
 
@@ -822,7 +823,7 @@ export function frame(dt) {
   const P = shared.uLPos.value, C = shared.uLCol.value, R = shared.uLRad.value;
   const lk = L.cloakT > 0 ? 0.25 : 1;
   // A small light that travels with her, a little behind and above, so she is never lost.
-  P[0].set(L.x - Math.sin(G.cyaw) * 1.5, L.y + 2, L.z - Math.cos(G.cyaw) * 1.5); C[0].set(0.7 * lk, 0.64 * lk, 0.76 * lk); R[0] = 6;
+  P[0].set(L.x - Math.sin(G.cyaw) * 1.5, L.y + 2, L.z - Math.cos(G.cyaw) * 1.5); C[0].set(0.7 * lk, 0.64 * lk, 0.76 * lk); R[0] = 7;
   for (let i = 0; i < NL - 1; i++) {
     const p = pick[i];
     if (pickD[i] > 1e8) { C[i + 1].set(0, 0, 0); R[i + 1] = 1; continue; }

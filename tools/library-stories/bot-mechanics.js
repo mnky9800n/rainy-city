@@ -21,41 +21,42 @@
   G.ents.forEach((e) => { if (e.enemy) e.t = 99; }); // keep everyone asleep unless a test wakes them
 
   if (lvl === 0) {
-    let L = put(22.5, 3, 16.5); go(26, 16.5, 120); out.sealHolds = r1(L.x);
-    const p = find("puzzle"); put(p.x - 1, 3, p.z); run(2); out.prompt = G.prompt; step({ useP: true });
+    let L = put(45, 3, 33); go(53, 33, 160); out.sealHolds = r1(L.x);
+    const p = find("puzzle"); put(p.x - 1.5, 3, p.z); run(2); out.prompt = G.prompt; step({ useP: true });
     // stairs: walking east along the steps carries her up to the balcony
-    put(32.5, 3, 5.5); go(40.5, 5.5, 200); out.stairsY = r1(L.y);
+    put(65, 3, 11); go(81, 11, 300); out.stairsY = r1(L.y);
     // a vent two blocks up, entered with a jump
-    put(10.5, 3, 8.5); step({ jumpP: true, jump: true, mz: -1 }); run(40, () => ({ jump: true, mz: -1 })); out.vent = [r1(L.x), r1(L.y)];
+    put(21, 3, 17); step({ jumpP: true, jump: true, mz: -1 }); run(40, () => ({ jump: true, mz: -1 })); out.vent = [r1(L.x), r1(L.y)];
     // combat: the enemy is off to one side and she turns to it
-    put(14.5, 3, 4.5); const c = find("cultist"); c.x = 15.3; c.z = 5.4; c.s = 3; c.t = 5;
+    put(29, 3, 7); const c = find("cultist"); c.x = 29.8; c.z = 7.9; c.s = 3; c.t = 5;
     run(90, (i) => ({ atkP: i % 20 === 0 })); out.cultistHp = c.hp;
     // rewind
-    put(3.5, 3, 3.5); L.hp = 8; L.inv = 0; G.snaps.length = 0;
+    put(5, 3, 5); L.hp = 8; L.inv = 0; G.snaps.length = 0;
     run(100); const x0 = L.x; run(60, () => ({ mz: 1 })); const x1 = L.x; L.hp = 3;
     h.tick(mk({ rewP: true })); let n = 0; while (G.rew && n++ < 200) h.tick(mk());
     out.rewind = { x0: r1(x0), x1: r1(x1), after: r1(L.x), hp: L.hp, cd: r1(L.rewCd) };
     // spikes, death, respawn
-    put(21.5, 3, 3.5); L.hp = 1; L.inv = 0; run(60); out.deadOnSpikes = L.dead;
+    put(43, 3, 7); L.hp = 1; L.inv = 0; run(60); out.deadOnSpikes = L.dead;
     run(200); L = G.lisa; out.respawn = { x: r1(L.x), z: r1(L.z), hp: L.hp };
     const d = find("drink", (e) => e.lock); put(d.x, 3, d.z); L.hp = 4; run(5); out.drinkLocked = !d.dead; G.flags.add("catalog"); run(5); out.drinkTaken = d.dead && L.hp === 8;
   }
   if (lvl === 1) {
-    const L = G.lisa; G.flags.add("moons"); const z = find("sw"); put(z.x, 3, z.z - 2); L.dir = 0; // facing the sigil
+    const L = G.lisa; G.flags.add("moons"); const z = find("sw"); put(z.x, 3, z.z - 4); L.dir = 0; // facing the sigil
     run(5); step({ castP: true }); run(40); out.sw2 = G.flags.has("sw2");
-    go(41, 10.5, 200); out.pastSeal = r1(L.x);
+    go(83, 21, 300); out.pastSeal = r1(L.x);
   }
   if (lvl === 2) {
-    const L = G.lisa, C = [22.5, 19.5], log = [];
-    const loop = (pts, jumped) => { for (const p of pts) go(p[0], p[1], 300); go(...jumped.to, 300, jumped.when); for (const p of jumped.then) go(p[0], p[1], 300); log.push([L.seq, r1(L.x), r1(L.y), r1(L.z)]); };
-    const east = () => loop([[29.5, 19.5], [29.5, 16.6]], { to: [29.5, 12], when: (l) => l.x < 20, then: [[15.5, 19.5], C] });
-    const north = () => loop([[22.5, 12.5], [19.6, 12.5]], { to: [15, 12.5], when: (l) => l.z > 20, then: [[22.5, 26.5], C] });
-    const west = () => loop([[15.5, 19.5], [15.5, 22.4]], { to: [15.5, 27], when: (l) => l.x > 25, then: [[29.5, 19.5], C] });
+    // The folded stacks, in block coordinates: the middle of the room, and the corners of each way out.
+    const L = G.lisa, C = [45, 39], log = [];
+    const loop = (pts, jumped) => { for (const p of pts) go(p[0], p[1], 400); go(...jumped.to, 400, jumped.when); for (const p of jumped.then) go(p[0], p[1], 400); log.push([L.seq, r1(L.x), r1(L.y), r1(L.z)]); };
+    const east = () => loop([[59, 39], [59, 33.2]], { to: [59, 24], when: (l) => l.x < 40, then: [[31, 39], C] });
+    const north = () => loop([[45, 25], [39.2, 25]], { to: [30, 25], when: (l) => l.z > 40, then: [[45, 53], C] });
+    const west = () => loop([[31, 39], [31, 44.8]], { to: [31, 54], when: (l) => l.x > 50, then: [[59, 39], C] });
     put(C[0], 3, C[1]); run(5);
     east(); north();            // a wrong turn: the count goes back to nothing
     east(); east(); north(); west();
     out.stacks = { log, solved: G.flags.has("stacks") };
-    const z = find("sw"); put(z.x - 5, 3, z.z); run(5); step({ castP: true }); run(40); out.sw3 = G.flags.has("sw3");
+    const z = find("sw"); put(z.x - 6, 3, z.z); run(5); step({ castP: true }); run(40); out.sw3 = G.flags.has("sw3");
   }
   if (lvl === 3) {
     const f = find("flame", (e) => e.x > 33); const L = put(f.x + 3, 3, f.z); G.has.cloak = true;

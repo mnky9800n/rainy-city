@@ -6,7 +6,7 @@
   for (const o of m.objs) if (o.t === "door") G.flags.add(o.flag);
   G.ui.dialog = () => {}; G.ui.puzzle = () => {}; G.ui.toast = () => {}; G.god = true;
   const spike = (i) => G.grid[(i % W) + W * (((i / W) | 0) + D * m.cf[i])] === 4;
-  const ex = m.objs.find((o) => o.t === "exit"), goal = ex.x + Math.floor(ex.z) * W;
+  const ex = m.objs.find((o) => o.t === "exit"), goal = Math.floor(ex.x) + Math.floor(ex.z) * W;
   const start = Math.floor(G.lisa.x) + Math.floor(G.lisa.z) * W;
   // Shortest route, with spikes made expensive so they are crossed only where they must be.
   const dist = new Float32Array(W * D).fill(1e9), prev = new Int32Array(W * D).fill(-1), open = [start]; dist[start] = 0;

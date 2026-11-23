@@ -334,7 +334,7 @@ export const VIEWS = {
     }, o);
     const gl = glowCard("exitGlow", 1.5, 2.8, T.hex, [0.3, 0.6, 0.12]); gl.userData.bb = false; gl.position.set(0, 1.4, 0.12); o.add(gl);
     // Stood against its wall, facing out into the room.
-    o.position.set(e.x - Math.sin(e.dir) * 0.42, e.y, e.z - Math.cos(e.dir) * 0.42); o.rotation.y = e.dir; o.scale.set(0.55, 0.9, 0.55);
+    o.position.set(e.x - Math.sin(e.dir) * 0.92, e.y, e.z - Math.cos(e.dir) * 0.92); o.rotation.y = e.dir;
     return { obj: o, update: (e, t) => { gl.scale.y = 0.94 + Math.sin(t * 3) * 0.05; } };
   },
   check: (e) => {

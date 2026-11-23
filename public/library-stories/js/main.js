@@ -41,6 +41,7 @@ function setState(s) {
   show("dialog", s === "dialog"); show("pz", s === "puzzle"); show("pzbar", s === "puzzle");
   show("hud", s === "play" || s === "dialog" || s === "pause");
   show("touch", touch && s === "play");
+  if (s !== "play" && document.pointerLockElement) document.exitPointerLock();
   clearAll();
 }
 
@@ -98,14 +99,23 @@ function fit() {
 }
 addEventListener("resize", fit);
 
-// Dragging across the picture turns the camera, with a mouse or a finger.
-let dragId = -1, dragX = 0;
-stage.addEventListener("pointerdown", (ev) => { if (state === "play" && ev.target.id === "gl") { dragId = ev.pointerId; dragX = ev.clientX; } });
+// Looking around. With a mouse, clicking the picture captures the pointer and
+// moving it aims the camera, as in any modern third-person game; Escape lets
+// go and pauses. With a finger, dragging across the picture does the same.
+const aim = (dx, dy) => { G.cyaw -= dx * 0.0026; G.cpitch += dy * 0.002; G.camHold = 3; };
+let dragId = -1, dragX = 0, dragY = 0;
+stage.addEventListener("pointerdown", (ev) => {
+  if (state !== "play" || ev.target.id !== "gl") return;
+  if (ev.pointerType === "mouse") { if (stage.requestPointerLock) stage.requestPointerLock(); return; }
+  dragId = ev.pointerId; dragX = ev.clientX; dragY = ev.clientY;
+});
 addEventListener("pointermove", (ev) => {
-  if (ev.pointerId !== dragId || state !== "play") return;
-  G.cyaw -= (ev.clientX - dragX) / stage.clientWidth * 4.5; G.camHold = 2; dragX = ev.clientX;
+  if (state !== "play") return;
+  if (document.pointerLockElement === stage) aim(ev.movementX, ev.movementY);
+  else if (ev.pointerId === dragId) { aim((ev.clientX - dragX) * 2.2, (ev.clientY - dragY) * 2.2); dragX = ev.clientX; dragY = ev.clientY; }
 });
 for (const up of ["pointerup", "pointercancel"]) addEventListener(up, (ev) => { if (ev.pointerId === dragId) dragId = -1; });
+document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement !== stage && state === "play" && !touch) setState("pause"); });
 
 // ---------------------------------------------------------------- game hooks
 
@@ -171,7 +181,7 @@ function loop(now) {
   if (state === "title" || state === "story" || !G.lisa) return;
   if (state === "play") {
     I.mx = (I.right ? 1 : 0) - (I.left ? 1 : 0); I.mz = (I.up ? 1 : 0) - (I.down ? 1 : 0);
-    if (I.camL || I.camR) { G.cyaw += ((I.camL ? 1 : 0) - (I.camR ? 1 : 0)) * 2.4 * dt; G.camHold = 1.5; }
+    if (I.camL || I.camR) { G.cyaw += ((I.camL ? 1 : 0) - (I.camR ? 1 : 0)) * 2.4 * dt; G.camHold = 2; }
     acc += dt;
     let n = 0;
     while (acc >= DT && n < 5 && state === "play") { tick(I); clearEdges(); acc -= DT; n++; }

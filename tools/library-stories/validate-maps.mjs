@@ -10,9 +10,10 @@ for (const make of LEVELS) {
   if (!m.cf) { console.log(L.name, "(open arena, not checked)"); continue; }
   const W = m.w, D = m.d, doors = m.objs.filter((o) => o.t === "door"), flags = [...new Set(doors.map((o) => o.flag))];
   const start = m.objs.find((o) => o.t === "start"), exit = m.objs.find((o) => o.t === "exit");
+  const cell = (o) => Math.floor(o.x) + Math.floor(o.z) * W;
   const reach = (open) => {
-    const shut = new Set(doors.filter((o) => !open.has(o.flag)).map((o) => o.x + Math.floor(o.z) * W));
-    const seen = new Uint8Array(W * D), q = [start.x + Math.floor(start.z) * W]; seen[q[0]] = 1;
+    const shut = new Set(doors.filter((o) => !open.has(o.flag)).map(cell));
+    const seen = new Uint8Array(W * D), q = [cell(start)]; seen[q[0]] = 1;
     while (q.length) {
       const i = q.pop(), x = i % W, z = (i / W) | 0;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -24,10 +25,10 @@ for (const make of LEVELS) {
     }
     return seen;
   };
-  const cell = (o) => o.x + Math.floor(o.z) * W, all = reach(new Set(flags)), out = [];
+  const all = reach(new Set(flags)), out = [];
   if (!all[cell(exit)]) out.push("EXIT UNREACHABLE");
   for (const f of flags) if (reach(new Set(flags.filter((g) => g !== f)))[cell(exit)]) out.push(`exit reachable without '${f}'`);
-  for (const o of m.objs) if (!all[cell(o)] && o.t !== "sw") out.push(`${o.t} at ${o.x},${Math.floor(o.z)} cut off`);
+  for (const o of m.objs) if (!all[cell(o)] && o.t !== "sw") out.push(`${o.t} at ${Math.floor(o.x)},${Math.floor(o.z)} cut off`);
   let dead = 0; for (let i = 0; i < W * D; i++) if (m.cf[i] >= 0 && !all[i]) dead++;
   if (dead) out.push(`${dead} open squares cut off`);
   console.log(L.name, `${W}x${D}`, "seals:", flags.join(" "), out.length ? "\n  " + out.join("\n  ") : "ok");
