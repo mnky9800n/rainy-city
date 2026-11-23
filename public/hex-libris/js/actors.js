@@ -11,6 +11,8 @@ const eyes = (g, y, z, dx, s, col) => {
   g.quad([dx - s, y, z], [dx + s, y, z], [dx + s, y + s * 1.4, z], [dx - s, y + s * 1.4, z], T.white, col, 1);
 };
 const flashOf = (m, e) => m.uniforms.uAdd.value.setScalar(e.hurt > 0 ? 0.55 : 0);
+// White when struck, a red pulse while winding up an attack.
+const warnGlow = (m, e, warn) => { const h = e.hurt > 0 ? 0.55 : 0; m.uniforms.uAdd.value.setRGB(h || (warn ? 0.35 : 0), h, h); };
 const turn = (o, e, dt) => { o.rotation.y += (e.face * 1.2 - o.rotation.y) * Math.min(1, dt * 12); };
 
 // Geometry shared by every projectile and pickup of a kind, built on first use.
@@ -94,7 +96,7 @@ export const VIEWS = {
       turn(o, e, dt);
       const f = Math.sin(t * (e.s === 2 ? 30 : 16) + e.id) * 0.7;
       wings[0].rotation.y = f; wings[1].rotation.y = -f;
-      m.uniforms.uAdd.value.setScalar(e.hurt > 0 ? 0.55 : e.s === 1 ? 0.25 : 0);
+      warnGlow(m, e, e.s === 1);
       md.uniforms.uAdd.value.copy(m.uniforms.uAdd.value);
     };
   }),
@@ -125,7 +127,7 @@ export const VIEWS = {
           s.scale.y = lash ? 1.95 : 1;
         });
       });
-      m.uniforms.uAdd.value.setScalar(e.hurt > 0 ? 0.55 : e.s === 1 ? 0.2 : 0);
+      warnGlow(m, e, e.s === 1);
     };
   }),
 
@@ -151,7 +153,7 @@ export const VIEWS = {
       const a = e.s === 4 ? -2.7 : e.s === 5 ? -1.2 : e.s === 2 ? -2.9 : e.s === 1 ? 0.6 : 0;
       arms[0].rotation.x = a - walk * 0.4; arms[1].rotation.x = a + walk * 0.4;
       b.scale.y = e.s === 1 ? 0.82 : e.s === 3 ? 0.9 : 1;
-      m.uniforms.uAdd.value.setScalar(e.hurt > 0 ? 0.55 : e.s === 1 || e.s === 4 ? 0.18 : 0);
+      warnGlow(m, e, e.s === 1 || e.s === 4);
     };
   }),
 
@@ -231,7 +233,7 @@ export const VIEWS = {
     const halo = glowCard("canHalo", 1.3, 1.3, T.glow, [0.35, 0.45, 0.5]); halo.position.set(0, 0.3, -0.3);
     o.add(can, halo); const c = cage(o);
     return { obj: o, update: (e, t, dt, G) => {
-      const locked = e.lock && !G.flags.has(e.lock);
+      const locked = e.lock !== "" && !G.flags.has(e.lock);
       o.position.set(e.x, e.y + 0.25 + (locked ? 0 : Math.sin(t * 3 + e.id) * 0.1), 0);
       can.rotation.y = t * 1.5; c.visible = locked; halo.visible = !locked;
     } };
@@ -241,7 +243,7 @@ export const VIEWS = {
     const b = new THREE.Mesh(shared("gold", (g) => g.box(-0.2, 0, -0.06, 0.2, 0.5, 0.06, { cell: T.gold, emi: 0.6 })), LIT);
     o.add(b); const c = cage(o);
     return { obj: o, update: (e, t, dt, G) => {
-      const locked = e.lock && !G.flags.has(e.lock);
+      const locked = e.lock !== "" && !G.flags.has(e.lock);
       o.position.set(e.x, e.y + 0.3 + (locked ? 0 : Math.sin(t * 3 + e.id) * 0.1), 0);
       b.rotation.y = t * 2.5 + e.id; c.visible = locked;
     } };
@@ -259,7 +261,7 @@ export const VIEWS = {
     const halo = glowCard("itemHalo", 2.6, 2.6, T.glow, [0.55, 0.75, 0.16]); halo.position.set(0, 1.5, -0.4); o.add(halo);
     o.position.set(e.x, e.y, -0.3);
     return { obj: o, update: (e, t, dt, G) => {
-      o.visible = !(e.lock && !G.flags.has(e.lock));
+      o.visible = e.lock === "" || G.flags.has(e.lock);
       spin.rotation.y = Math.sin(t * 1.4) * 0.9; spin.position.y = 1.15 + Math.sin(t * 2.2) * 0.08;
       halo.scale.setScalar(1 + Math.sin(t * 3) * 0.12);
     }, dispose() { m.dispose(); } };

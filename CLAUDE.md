@@ -28,6 +28,24 @@ from `main` by `.github/workflows/deploy.yml`.
   dev tools there can never ship to rainy-city.com — and unlike `public/`, they
   can import from `src/` and share real code instead of copying it.
 
+## Hex Libris (`public/hex-libris/`)
+
+A static action platformer at rainy-city.com/hex-libris/, linked from the
+library's popup. Plain ES modules, no build step; three.js is vendored in
+`vendor/` because `public/` cannot import from `node_modules`. If you bump
+`three` in `package.json`, copy the two `three.*.min.js` files again.
+
+- Levels are built in code in `js/world.js` (x right, y up, ground top y = 3).
+- Every entity is a flat object of plain values. The three-second rewind
+  depends on that: a snapshot is a shallow copy. Do not hang arrays, objects or
+  meshes off an entity; models live in `G.views`.
+- Test hooks: `?lvl=0..4` starts on a floor, `&all=1` grants the three items,
+  `&god=1` stops damage. `window.hex` exposes the game state and `tick`, so a
+  `./shoot -e` script can drive the simulation faster than real time.
+- Serve it with `python3 -m http.server --directory public` or `npm start`.
+  It reads `/rain.mp3`, `/thunder.mp3`, `/fonts/` and the walkthrough stills
+  by root-absolute path.
+
 ## Adding a landmark building
 
 A landmark is a named, one-of-a-kind building with a popup and a catalog entry.

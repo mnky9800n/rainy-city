@@ -211,7 +211,12 @@ function hitEnemy(e, dmg, dir) {
   if (e.hp > 0) return;
   G.fx.burst(e.x, e.y + e.h * 0.5, 22, 9, 0.7, 0.2, 1, 0.12, 0.06, 12);
   G.shake = Math.max(G.shake, 0.25);
-  if (e.type === "boss") { e.s = 8; e.t = 3.2; e.hp = 0; G.snaps.length = 0; sfx("bossdie"); return; }
+  if (e.type === "boss") {
+    // His fire and his imps go with him, so nothing can kill Lisa while he falls apart.
+    e.s = 8; e.t = 3.2; e.hp = 0; G.snaps.length = 0; sfx("bossdie");
+    for (const o of G.ents) if (!o.dead && (FLIES[o.type] || o.type === "imp")) kill(o);
+    return;
+  }
   kill(e); sfx("kill");
   if (e.flag) { G.flags.add(e.flag); G.snaps.length = 0; save(); }
 }
@@ -564,7 +569,7 @@ export function tick(I) {
     if (!u) continue;
     e.t -= DT; if (e.hurt > 0) e.hurt -= DT;
     u(e, L);
-    if (e.enemy && !e.dead && overlap(e, L)) hurtLisa(e.dmg, e.x);
+    if (e.enemy && !e.dead && e.s !== 8 && overlap(e, L)) hurtLisa(e.dmg, e.x);
   }
   if (I.useP && G.promptE && !L.dead) { use(G.promptE); return; }
   if (G.tick % 2 === 0) snapshot();

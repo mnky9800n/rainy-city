@@ -590,6 +590,8 @@ export class Cloth {
 
 export function makeRenderer(canvas) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  // The shader writes display colours directly, so the clear colour must not be converted either.
+  r.outputColorSpace = THREE.LinearSRGBColorSpace;
   r.setPixelRatio(1);
   r.setSize(RW, RH, false);
   return r;

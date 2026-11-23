@@ -91,6 +91,7 @@ export const buildingTypes = {
       links: [
         { url: "https://rainy-city.com/publishing", text: "Rainy City Publishing →" },
         { url: "https://rainy-city.com/library-walkthrough/", text: "Walk through it after hours →" },
+        { url: "https://rainy-city.com/hex-libris/", text: "Take it back from the cult →" },
       ],
     },
   },

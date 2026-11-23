@@ -78,6 +78,10 @@ a { color: var(--magic); }
 .keys { display: grid; grid-template-columns: auto auto; gap: 0.15em 1.5em; text-align: left; font-size: 1em; margin-bottom: 1em; }
 .keys b { color: var(--magic); font-weight: normal; }
 
+/* Phones held upright get a line asking for landscape. */
+.rot { display: none; color: var(--magic2) !important; }
+@media (orientation: portrait) and (pointer: coarse) { .rot { display: block; } }
+
 #touch { position: absolute; inset: 0; pointer-events: none; }
 #touch b { position: absolute; width: 5.4em; height: 5.4em; border-radius: 50%; border: 0.125em solid rgba(154, 124, 255, 0.7); background: rgba(20, 16, 48, 0.45); font-weight: normal;
   display: flex; align-items: center; justify-content: center; pointer-events: auto; color: var(--ink); font-size: 0.9em; }
@@ -123,6 +127,7 @@ a { color: var(--magic); }
     <div class="sub">Rainy City Public Library, after closing</div>
     <div><button id="b-cont" hidden>Continue</button><button id="b-new">New game</button></div>
     <p></p>
+    <small class="rot">Turn your phone on its side.<br></small>
     <small>Enter to start &middot; M mutes the sound<br><a href="/">&larr; back to Rainy City</a></small>
   </div>
 

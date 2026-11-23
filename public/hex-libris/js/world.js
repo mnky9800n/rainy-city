@@ -26,7 +26,7 @@ const THEMES = {
   hall: { amb: [0.4, 0.38, 0.52], fog: [0.03, 0.02, 0.08], fogD: [13, 36], solid: T.panel, top: T.wood, back: "books" },
   reading: { amb: [0.36, 0.42, 0.46], fog: [0.02, 0.04, 0.07], fogD: [13, 36], solid: T.panel, top: T.carpet, back: "books" },
   under: { amb: [0.26, 0.38, 0.31], fog: [0.01, 0.06, 0.04], fogD: [11, 30], solid: T.stone, top: T.stone, back: "crypt" },
-  roof: { amb: [0.42, 0.43, 0.6], fog: [0.05, 0.04, 0.12], fogD: [18, 64], solid: T.roof, top: T.roof, back: null },
+  roof: { amb: [0.42, 0.43, 0.6], fog: [0.08, 0.07, 0.18], fogD: [18, 64], solid: T.roof, top: T.roof, back: null },
 };
 
 function lobby() {

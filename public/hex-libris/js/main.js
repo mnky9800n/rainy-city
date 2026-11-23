@@ -193,7 +193,7 @@ function boot() {
     loadLevel(Math.max(0, Math.min(LEVELS.length - 1, +q.get("lvl"))));
     setState("play");
   }
-  window.hex = { G, I, press, release, tick, state: () => state };
+  window.hex = { G, I, press, release, tick, puzzleClick, state: () => state };
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 boot();
