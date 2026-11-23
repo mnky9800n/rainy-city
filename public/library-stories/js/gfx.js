@@ -23,7 +23,7 @@ export const T = {
   white: [0, 0], stone: [1, 0], wood: [2, 0], panel: [3, 0], booksA: [4, 0], booksB: [5, 0],
   booksEvil: [6, 0], carpet: [7, 0], wall: [8, 0], plaid: [9, 0], face: [10, 0], hair: [11, 0],
   knit: [12, 0], torso: [13, 0], cloth: [14, 0], demon: [15, 0],
-  can: [0, 1], roof: [1, 1], flesh: [2, 1], eye: [3, 1], glow: [4, 1], hex: [5, 1],
+  can: [8, 11, 1, 2], roof: [1, 1], flesh: [2, 1], eye: [3, 1], glow: [4, 1], hex: [5, 1],
   paper: [6, 1], flame: [7, 1], robe: [8, 1], tower: [9, 1], gold: [10, 1], bone: [11, 1],
   cover: [12, 1], star: [13, 1], brick: [14, 1], concrete: [15, 1],
   shelf: [0, 2, 4, 4], shelfEvil: [4, 2, 4, 4], window: [8, 2, 2, 3], sigil: [10, 2, 2, 2], skyline: [12, 2, 4, 2],

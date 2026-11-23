@@ -107,12 +107,9 @@ put((13, 1), "velvet", (200, 200, 800, 800), tile=True, bright=1.2)
 put((14, 1), "brick", (0, 0, 520, 520), tile=True, bright=1.2)
 put((15, 1), "concrete", (0, 0, 1024, 1024), tile=True)
 
-# The can: brushed aluminium from the photo, with three claw marks drawn in.
-put((0, 1), "can", (120, 180, 260, 320))
-d = ImageDraw.Draw(atlas)
-for k in range(3):
-    x = 0 * CELL + 20 + k * 11
-    d.line([(x, CELL + 14), (x - 2, CELL + 30), (x + 2, CELL + 50)], fill=(60, 200, 90), width=4)
+# Lisa's drink: the photo of a white Monster that John supplied (monster.png in
+# the source folder), cropped to the can so no background shows on the model.
+put((8, 11, 1, 2), "monster", (252, 40, 520, 748))
 
 # ---- big pieces
 put((0, 2, 4, 4), "s:lisa", (0, 6, 228, 232), bright=1.5)

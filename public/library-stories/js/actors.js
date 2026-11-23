@@ -249,8 +249,8 @@ export const VIEWS = {
 
   drink: (e) => {
     const o = new THREE.Group();
-    const can = new THREE.Mesh(shared("can", (g) => g.tube({ n: 8, y0: 0, y1: 0.52, r0: [0.14, 0.14], cell: T.can, cap: "tb", emi: 0.25 })), LIT);
-    const halo = glowCard("canHalo", 1.3, 1.3, T.glow, [0.35, 0.45, 0.5]); halo.position.set(0, 0.3, 0);
+    const can = new THREE.Mesh(shared("can", (g) => g.tube({ n: 8, y0: 0, y1: 0.78, r0: [0.17, 0.17], cell: T.can, back: T.can, backCol: [0.92, 0.92, 0.95], cap: "tb", emi: 0.45 })), LIT);
+    const halo = glowCard("canHalo", 1.5, 1.5, T.glow, [0.16, 0.2, 0.24]); halo.position.set(0, 0.3, 0);
     o.add(can, halo); const c = cage(o);
     return { obj: o, update: (e, t, dt, G) => {
       const locked = e.lock !== "" && !G.flags.has(e.lock);
