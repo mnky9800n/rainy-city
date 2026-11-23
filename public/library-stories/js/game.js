@@ -20,7 +20,7 @@ export const CLOAK_CD = 6, REW_CD = 9;
 const SAVE_KEY = "library-stories-save-1";
 
 export const G = {
-  li: 0, L: null, W: 0, H: 0, D: 0, grid: null, dyn: new Map(), ents: [], views: new Map(), lisa: null,
+  li: 0, from: -1, L: null, W: 0, H: 0, D: 0, grid: null, dyn: new Map(), ents: [], views: new Map(), lisa: null,
   tick: 0, time: 0, nid: 0, flags: new Set(), has: { book: false, charm: false, cloak: false }, treasure: 0,
   cp: 0, cpx: 0, cpy: 0, cpz: 0, cpDir: PI / 2, camShift: [0, 0, 0], snaps: [], rew: 0, shake: 0, flash: 0, bolt: 6, prompt: null, promptE: null, hint: "",
   boss: null, god: false, sky: false, built: null, scene: null, cam: null, fx: null, lisaView: null,
@@ -43,7 +43,7 @@ export function initGame() {
 }
 
 export function save() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ li: G.li, flags: [...G.flags], has: G.has, treasure: G.treasure })); } catch (e) { /* private mode */ }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ li: G.li, from: G.from, flags: [...G.flags], has: G.has, treasure: G.treasure })); } catch (e) { /* private mode */ }
 }
 export function loadSave() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; }
@@ -54,15 +54,16 @@ export function newGame() {
 }
 export function continueGame(s) {
   G.flags = new Set(s.flags); Object.assign(G.has, s.has); G.treasure = s.treasure || 0;
-  loadLevel(Math.min(s.li || 0, LEVELS.length - 1));
+  loadLevel(Math.min(s.li || 0, LEVELS.length - 1), s.from === undefined ? -1 : s.from);
 }
 
-export function loadLevel(i) {
+// from: the place Lisa has just left, or -1. She comes in at the door that leads back there.
+export function loadLevel(i, from = -1) {
   if (G.built) {
     G.scene.remove(G.built.group);
     G.built.group.traverse((c) => c.geometry && c.geometry.dispose());
   }
-  G.li = i; G.L = LEVELS[i]();
+  G.li = i; G.from = from; G.L = LEVELS[i]();
   const m = G.L.map;
   G.W = m.w; G.H = m.h; G.D = m.d; G.grid = m.g; G.sky = !!m.sky;
   G.built = buildLevel(G.L);
@@ -72,7 +73,8 @@ export function loadLevel(i) {
   shared.uFogCol.value.setRGB(th.fog[0], th.fog[1], th.fog[2]);
   shared.uFog.value.set(th.fogD[0], th.fogD[1]);
   G.scene.background = shared.uFogCol.value;
-  const st = m.objs.find((o) => o.t === "start");
+  G.cam.far = th.fogD[1] + 12; G.cam.updateProjectionMatrix();
+  const st = m.objs.find((o) => o.t === "exit" && o.to === from) || m.objs.find((o) => o.t === "start") || m.objs.find((o) => o.t === "exit");
   G.cp = 0; G.cpx = st.x + 0.5; G.cpy = st.y; G.cpz = st.z; G.cpDir = st.face === undefined ? PI / 2 : st.face;
   resetEnts();
   save();
@@ -85,7 +87,7 @@ const DEF = {
   brute: { w: 1.5, h: 2.5, hp: 14, dmg: 2, enemy: 1, heavy: 1 }, boss: { w: 1.6, h: 3, hp: 70, dmg: 1, enemy: 1, heavy: 1 },
   drink: { w: 0.7, h: 0.9 }, treasure: { w: 0.7, h: 0.9 }, item: { w: 1, h: 2 }, note: { w: 1, h: 1.4 },
   puzzle: { w: 1.2, h: 1.6 }, check: { w: 0.9, h: 1.6 }, exit: { w: 1.6, h: 2.8 }, sw: { w: 0.9, h: 1 },
-  door: {}, flame: { w: 1 }, hint: { w: 7, h: 5 },
+  door: {}, secret: {}, flame: { w: 1 }, hint: { w: 7, h: 5 },
   missile: { w: 0.7, h: 0.5 }, bolt: { w: 0.45, h: 0.45 }, shock: { w: 0.8, h: 0.8 }, pillar: { w: 1.4, h: 10 },
 };
 
@@ -101,11 +103,11 @@ function spawn(o) {
     lock: o.lock || "", flag: o.flag || "", pid: o.id || "", text: o.text || "", need: o.need || "",
     to: o.to === undefined ? -1 : o.to, tid: "",
   };
-  if (o.t === "door") {
+  if (o.t === "door" || o.t === "secret") {
     // The hex fills the doorway: x is its near face, z its first row, d how many rows.
     e.x = o.x; e.w = o.w; e.h = o.h; e.z = o.z0; e.d = o.z1 - o.z0;
     for (let j = 0; j < o.h; j++) for (let k = o.z0; k < o.z1; k++) for (let i = 0; i < o.w; i++) G.dyn.set(vi(o.x + i, o.y + j, k), e);
-  } else if (o.t === "flame") e.h = o.h;
+  } else if (o.t === "flame") { e.h = o.h; e.w = o.w; }
   G.ents.push(e);
   return e;
 }
@@ -130,7 +132,7 @@ export function resetEnts() {
     id: ++G.nid, type: "lisa", x: G.cpx, y: G.cpy, z: G.cpz, px: G.cpx, pz: G.cpz, w: 0.6, h: 1.7, vx: 0, vy: 0, vz: 0, dir: G.cpDir, hp: MAXHP, mana: MAXMANA, seq: "",
     onGround: false, hitX: 0, hitZ: 0, hitCeil: false, dead: false, deadT: 0, born: 0, deadTick: 0,
     inv: 0, dodge: 0, stun: 0, lockT: 0, atkT: 0, castT: 0, castCd: 0, dashT: 0, dashCd: 0, cloakT: 0, cloakCd: 0, rewCd: 0,
-    jbuf: 0, coy: 0, air: 1, cut: false, wall: 0, wallCoy: 0, wnx: 0, wnz: 0, swing: 0, combo: 0, comboT: 0,
+    jbuf: 0, coy: 0, air: 1, cut: false, wall: 0, swing: 0, combo: 0, comboT: 0,
   };
   G.ents.push(L);
   G.L.map.objs.forEach((o, i) => {
@@ -294,7 +296,7 @@ function tickLisa(L, I) {
   if (L.inv > 0) L.inv -= dt; if (L.dodge > 0) L.dodge -= dt; if (L.stun > 0) L.stun -= dt; if (L.lockT > 0) L.lockT -= dt;
   if (L.atkT > 0) L.atkT -= dt; if (L.castT > 0) L.castT -= dt; if (L.castCd > 0) L.castCd -= dt; if (L.dashCd > 0) L.dashCd -= dt;
   if (L.cloakT > 0) L.cloakT -= dt; if (L.cloakCd > 0) L.cloakCd -= dt; if (L.rewCd > 0) L.rewCd -= dt;
-  if (L.jbuf > 0) L.jbuf -= dt; if (L.coy > 0) L.coy -= dt; if (L.wallCoy > 0) L.wallCoy -= dt;
+  if (L.jbuf > 0) L.jbuf -= dt; if (L.coy > 0) L.coy -= dt;
   if (L.comboT > 0) L.comboT -= dt;
   if (L.dead) { L.deadT += dt; L.vx *= 0.9; L.vz *= 0.9; L.vy = Math.max(-MAXFALL, L.vy - GRAV * dt); moveBody(L); return; }
   L.px = L.x; L.pz = L.z;
@@ -316,26 +318,11 @@ function tickLisa(L, I) {
     L.vy = Math.max(-MAXFALL, L.vy - GRAV * dt);
   }
 
-  // Pushing into a wall in the air slows the fall and sets up a kick off it.
-  L.wall = 0;
-  if (!L.onGround && L.dashT <= 0 && moving && free && (L.hitX || L.hitZ)) {
-    const nx = -L.hitX, nz = -L.hitZ;
-    if (wx * nx + wz * nz < -0.3) {
-      L.wallCoy = 0.12; L.wnx = nx; L.wnz = nz;
-      if (L.vy < 0) { L.wall = 1; if (L.vy < -3.5) L.vy = -3.5; }
-    }
-  }
-
   if (I.jumpP) L.jbuf = 0.13;
   if (L.onGround) { L.coy = 0.1; L.air = 1; }
   if (L.jbuf > 0 && L.stun <= 0) {
     if (L.coy > 0) { L.vy = JUMP; L.coy = 0; L.jbuf = 0; L.cut = false; L.dashT = 0; sfx("jump"); }
-    else if (L.wallCoy > 0) {
-      const n = Math.hypot(L.wnx, L.wnz) || 1;
-      L.vy = JUMP * 0.95; L.vx = L.wnx / n * 9.5; L.vz = L.wnz / n * 9.5; L.dir = Math.atan2(L.wnx, L.wnz);
-      L.lockT = 0.16; L.wallCoy = 0; L.jbuf = 0; L.cut = false; L.air = 1;
-      G.fx.burst(L.x - L.wnx * 0.3, L.y + 0.5, L.z - L.wnz * 0.3, 4, 3, 0.3, 0.1, 0.6, 0.6, 0.9); sfx("jump");
-    } else if (L.air > 0) {
+    else if (L.air > 0) {
       L.air = 0; L.vy = JUMP2; L.jbuf = 0; L.cut = false; L.dashT = 0;
       G.fx.burst(L.x, L.y, L.z, 6, 3, 0.35, 0.12, 0.6, 0.5, 1); sfx("jump2");
     }
@@ -600,7 +587,7 @@ const U = {
   },
   // Fire is a wall without the cloak: she is put back where she stood and burned.
   flame(e, L) {
-    const r = 0.5 + L.w / 2;
+    const r = e.w / 2 + L.w / 2;
     if (Math.abs(L.x - e.x) >= r || Math.abs(L.z - e.z) >= r || L.y >= e.y + e.h || L.y + L.h <= e.y || L.cloakT > 0 || L.dead) return;
     const dx = L.px - e.x, dz = L.pz - e.z, d = Math.hypot(dx, dz) || 1;
     L.x = L.px; L.z = L.pz; L.dashT = 0;
@@ -626,7 +613,13 @@ const U = {
   },
   note(e, L) { if (near(e, L)) { G.prompt = "Read"; G.promptE = e; } },
   puzzle(e, L) { if (near(e, L, 1.8) && !G.flags.has(e.pid)) { G.prompt = "Examine"; G.promptE = e; } },
-  exit(e, L) { if (near(e, L, 1.6)) { G.prompt = "Go on"; G.promptE = e; } },
+  exit(e, L) { if (near(e, L, 2)) { G.prompt = e.to ? "Go in" : "Back to the Main Library"; G.promptE = e; } },
+  // A stretch of wall that gives when pushed. e.x and e.z are its corner.
+  secret(e, L) {
+    if (G.flags.has(e.flag) || L.y >= e.y + e.h || L.y + L.h <= e.y) return;
+    const dx = Math.max(e.x - L.x, 0, L.x - (e.x + e.w)), dz = Math.max(e.z - L.z, 0, L.z - (e.z + e.d));
+    if (Math.hypot(dx, dz) < 0.9) { G.prompt = "Push"; G.promptE = e; }
+  },
   check(e, L) {
     if (G.cp === e.id || !near(e, L, 1.2)) return;
     G.cp = e.id; G.cpx = e.x; G.cpy = e.y; G.cpz = e.z; G.cpDir = L.dir; L.hp = Math.min(MAXHP, L.hp + 2);
@@ -638,7 +631,12 @@ const U = {
 function use(e) {
   if (e.type === "note") G.ui.dialog(TEXT[e.text]);
   else if (e.type === "puzzle") G.ui.puzzle(e.pid);
-  else if (e.type === "exit") { sfx("door"); loadLevel(e.to); }
+  else if (e.type === "exit") { sfx("door"); loadLevel(e.to, G.li); }
+  else if (e.type === "secret") {
+    G.flags.add(e.flag); G.snaps.length = 0; save(); sfx("unlock");
+    let n = 0; for (const f of G.flags) if (f.startsWith("sec_")) n++;
+    G.ui.toast(`The wall swings in. A hidden room. (${n} found)`);
+  }
 }
 
 // Called by the puzzle screen when a puzzle comes right.

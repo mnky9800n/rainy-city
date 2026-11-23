@@ -46,15 +46,24 @@ you bump `three` in `package.json`, copy the two `three.*.min.js` files again.
   with `rembg i` into a `cut/` folder beside them). Cell positions in the bake
   script must match the table `T` in `js/gfx.js`.
 - People and demons are front-view photos projected through tubes (`Geo.tube`).
-- Each floor is a maze drawn as a floor plan in `js/world.js`, one character
-  to a square: a terrain character sets floor height, ceiling height and what
-  the room is lined with; any other character is a thing standing there. The
-  plan is raised into unit blocks: x across the plan, z down it, y up, ordinary
-  floor top y = 3. A heading `dir` points along (sin dir, cos dir) in x and z.
-  After editing a plan run `node tools/library-stories/validate-maps.mjs`: it checks
-  that the exit is reachable, that every sealed door really blocks it, and
-  that nothing is walled off.
-- The Reading Room holds the folded stacks: four corridors out of one room,
+- The game is a hub and wings, the way John asked for it: the Main Library
+  (level 0) with sealed doors to the Burnt Wing (1, the book), the Drowned
+  Wing (2, the charm) and the Overgrown Archive (3, the cloak), then the roof
+  (4). Each wing is the library corrupted one way, and its theme in
+  `THEMES` (tint, fog, lamp colour) carries the palette. He wants big rooms
+  with many floor heights, furniture, hidden rooms and wide passages, like a
+  Duke Nukem 3D map; narrow mazes "make the game feel small".
+- Every place is a floor plan in `js/world.js`, one character to a square, and
+  every square is `SC` (3) blocks across. A kind character says what room a
+  square belongs to; floor heights come from the `levels` rectangles and
+  `stairs` flights beside the plan; other characters are furniture (pillar,
+  bookcase, crates, table) or things. x runs across the plan, z down it, y up.
+  A heading `dir` points along (sin dir, cos dir) in x and z.
+  After editing a plan run `node tools/library-stories/validate-maps.mjs`: it
+  checks that everything is reachable, shows what each seal guards, and that
+  nothing needed sits behind a hidden door. Lisa can climb three blocks with
+  both jumps; a drop of five or more is one-way.
+- The Drowned Wing holds the folded stacks: four corridors out of one room,
   each joined without a seam to the one opposite (`map.warps`), so the east
   stairs climb forever. Leaving in the order `map.seq.order` breaks the seal.
   Both ends of a join must be built identically or the seam shows.
@@ -64,7 +73,7 @@ you bump `three` in `package.json`, copy the two `three.*.min.js` files again.
 - Test hooks: `?lvl=0..4` starts on a floor, `&all=1` grants the three items,
   `&god=1` stops damage. `window.hex` exposes the game state and `tick`, so a
   `./shoot -e` script can drive the simulation faster than real time:
-  `tools/library-stories/bot-traverse.js` finds a route and walks a floor end to end and
+  `tools/library-stories/bot-traverse.js` walks each wing to its item and back out, and the hub to every exit, and
   `bot-mechanics.js` checks combat, rewind, gates, switches and the boss.
   Run both on every floor after touching `game.js` or `world.js`.
 - Serve it with `python3 -m http.server --directory public` or `npm start`.

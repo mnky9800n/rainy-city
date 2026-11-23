@@ -240,7 +240,9 @@ export const VIEWS = {
   },
   flame: (e) => {
     const o = new THREE.Group();
-    for (let i = 0; i < e.h; i++) { const c = glowCard("fl" + (i & 1), 1.6, 1.7, T.flame, i & 1 ? [1, 0.3, 0.08] : [1, 0.15, 0.1]); c.position.set(0, i + 0.8, 0); o.add(c); }
+    // A sheet of fire across the whole square: a column of cards over each block.
+    const n = Math.round(e.w), off = (n - 1) / 2;
+    for (let k = 0; k < n; k++) for (let j = 0; j < n; j++) for (let i = 0; i < e.h; i++) { const c = glowCard("fl" + (i & 1), 1.6, 1.7, T.flame, i & 1 ? [1, 0.3, 0.08] : [1, 0.15, 0.1]); c.position.set(j - off, i + 0.8, k - off); o.add(c); }
     o.position.set(e.x, e.y, e.z);
     return { obj: o, update: (e, t) => { for (let i = 0; i < o.children.length; i++) { const c = o.children[i]; c.scale.set(0.85 + Math.sin(t * 19 + i * 2 + e.id) * 0.2, 1 + Math.sin(t * 13 + i) * 0.15, 1); } } };
   },
@@ -315,6 +317,11 @@ export const VIEWS = {
       const p = 0.7 + Math.sin(t * 5) * 0.2; m.uniforms.uTint.value.setRGB(p, p * 0.13, p * 0.08);
     }, dispose() { m.dispose(); } };
   },
+  // A hidden door looks like the bookcase it pretends to be, a shade off.
+  secret: (e) => {
+    const o = mesh(LIT, (g) => g.box(e.x, e.y, e.z, e.x + e.w, e.y + e.h, e.z + e.d, { cell: T.booksB, col: [0.62, 0.6, 0.55], skip: "td" }));
+    return { obj: o, update: (e, t, dt, G) => { o.visible = !G.flags.has(e.flag); } };
+  },
   sw: (e) => {
     const o = new THREE.Group(), m = makeMat({ unlit: true });
     mesh(LIT, (g) => g.box(-0.45, 0, -0.3, 0.45, 1, 0.3, { cell: T.altar }), o);
@@ -334,7 +341,7 @@ export const VIEWS = {
     }, o);
     const gl = glowCard("exitGlow", 1.5, 2.8, T.hex, [0.3, 0.6, 0.12]); gl.userData.bb = false; gl.position.set(0, 1.4, 0.12); o.add(gl);
     // Stood against its wall, facing out into the room.
-    o.position.set(e.x - Math.sin(e.dir) * 0.92, e.y, e.z - Math.cos(e.dir) * 0.92); o.rotation.y = e.dir;
+    o.position.set(e.x - Math.sin(e.dir) * 1.42, e.y, e.z - Math.cos(e.dir) * 1.42); o.rotation.y = e.dir; o.scale.set(1.3, 1.25, 1);
     return { obj: o, update: (e, t) => { gl.scale.y = 0.94 + Math.sin(t * 3) * 0.05; } };
   },
   check: (e) => {
