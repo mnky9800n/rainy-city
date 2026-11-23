@@ -81,7 +81,7 @@ $("dialog").onclick = () => state === "dialog" && setState("play");
 $("story").onclick = () => state === "story" && storyNext();
 pz.addEventListener("pointerdown", (ev) => {
   const r = pz.getBoundingClientRect();
-  puzzleClick((ev.clientX - r.left) / r.width * RW, (ev.clientY - r.top) / r.height * RH);
+  puzzleClick((ev.clientX - r.left) / r.width * 384, (ev.clientY - r.top) / r.height * 216);
 });
 
 const touch = "ontouchstart" in window || navigator.maxTouchPoints > 0;
@@ -93,7 +93,7 @@ for (const b of document.querySelectorAll("#touch b")) {
 
 function fit() {
   const s = Math.min(innerWidth / RW, innerHeight / RH);
-  stage.style.fontSize = (s >= 2 ? Math.floor(s) : s) * 8 + "px";
+  stage.style.fontSize = (s >= 2 ? Math.floor(s) : s) * 10 + "px"; // the stage is 48em wide and the picture is 480
 }
 addEventListener("resize", fit);
 

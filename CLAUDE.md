@@ -35,6 +35,15 @@ library's popup. Plain ES modules, no build step; three.js is vendored in
 `vendor/` because `public/` cannot import from `node_modules`. If you bump
 `three` in `package.json`, copy the two `three.*.min.js` files again.
 
+- The look follows Neyasnoe: photographs on low-poly bodies, dark rooms, neon.
+  `img/atlas.webp` holds every photo texture and is baked by
+  `tools/hex-libris/bake_atlas.py` from the walkthrough stills, Lisa's picture
+  and SDXL images made by `tools/hex-libris/gen.py` (run on lambda-scalar,
+  output kept in `~/scratch/hexlibris/out` there; the figures are then cut out
+  with `rembg i` into a `cut/` folder beside them). Cell positions in the bake
+  script must match the table `T` in `js/gfx.js`.
+- People and demons are front-view photos projected through tubes
+  (`Geo.tube`), so keep them turned mostly toward the camera.
 - Levels are built in code in `js/world.js` (x right, y up, ground top y = 3).
 - Every entity is a flat object of plain values. The three-second rewind
   depends on that: a snapshot is a shallow copy. Do not hang arrays, objects or

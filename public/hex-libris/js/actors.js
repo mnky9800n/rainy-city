@@ -1,8 +1,9 @@
 // What everything other than Lisa looks like. Each entry builds a model for
-// one entity and returns { obj, update, dispose? }. The models are boxes and
-// cards; the entity's plain fields (state s, timer t, facing) drive the pose.
+// one entity and returns { obj, update, dispose? }. The cult and its demons
+// are front-view photographs projected onto low-poly tubes; the entity's plain
+// fields (state s, timer t, facing) drive the pose.
 
-import { THREE, T, Geo, mesh, makeMat, GLOW, LIT } from "./gfx.js";
+import { THREE, T, Geo, mesh, makeMat, GLOW, LIT, part } from "./gfx.js";
 import { ZB, ZF } from "./world.js";
 
 const RED = [0.5, 0.05, 0.07], DARK = [0.2, 0.02, 0.04], YEL = [1, 0.88, 0.2];
@@ -13,7 +14,7 @@ const eyes = (g, y, z, dx, s, col) => {
 const flashOf = (m, e) => m.uniforms.uAdd.value.setScalar(e.hurt > 0 ? 0.55 : 0);
 // White when struck, a red pulse while winding up an attack.
 const warnGlow = (m, e, warn) => { const h = e.hurt > 0 ? 0.55 : 0; m.uniforms.uAdd.value.setRGB(h || (warn ? 0.35 : 0), h, h); };
-const turn = (o, e, dt) => { o.rotation.y += (e.face * 1.2 - o.rotation.y) * Math.min(1, dt * 12); };
+const turn = (o, e, dt) => { o.rotation.y += (e.face * 0.7 - o.rotation.y) * Math.min(1, dt * 12); };
 
 // Geometry shared by every projectile and pickup of a kind, built on first use.
 const cache = {}, SHARED = new Set();
@@ -40,20 +41,31 @@ function cage(o) {
   o.add(c); return c;
 }
 
+const HORN = [0.16, 0.14, 0.14], BONE = [0.85, 0.8, 0.7], SOOT = [0.22, 0.2, 0.22];
+// The pieces of each front-view photograph.
+const C = T.cultist, CP = { head: part(C, 0.2, 0, 0.76, 0.19), robe: part(C, 0.02, 0.18, 0.99, 0.81), feet: part(C, 0.09, 0.8, 0.99, 1), sleeve: part(C, 0.03, 0.2, 0.25, 0.46) };
+const A = T.acolyte, AP = { skull: part(A, 0.37, 0.04, 0.68, 0.21), robe: part(A, 0.1, 0.21, 0.9, 0.99), sleeve: part(A, 0.04, 0.3, 0.2, 0.5) };
+const B = T.brute, BP = { head: part(B, 0.275, 0.13, 0.61, 0.265), chest: part(B, 0.247, 0.225, 0.745, 0.504), armL: part(B, 0, 0.256, 0.255, 0.643), armR: part(B, 0.745, 0.256, 1, 0.643), legL: part(B, 0.216, 0.49, 0.51, 1), legR: part(B, 0.51, 0.49, 0.8, 1) };
+const M = T.meph, MP = { coat: part(M, 0, 0.22, 1, 0.83), sleeve: part(M, 0, 0.25, 0.21, 0.6) };
+const I = T.imp, IP = { face: part(I, 0.31, 0.065, 0.77, 0.39), body: part(I, 0.35, 0.41, 0.7, 0.78) };
+
 export const VIEWS = {
   cultist: enemy((e, m, o) => {
-    mesh(m, (g) => g.box(-0.36, 0, -0.3, 0.36, 1.15, 0.3, { cell: T.cloth, front: T.robe, col: RED, taper: 0.55 }), o);
     mesh(m, (g) => {
-      g.box(-0.25, 0, -0.25, 0.25, 0.52, 0.25, { cell: T.cloth, col: DARK, taper: 0.55 });
-      g.quad([-0.16, 0.06, 0.252], [0.16, 0.06, 0.252], [0.12, 0.36, 0.2], [-0.12, 0.36, 0.2], T.white, [0, 0, 0], 1);
-      eyes(g, 0.2, 0.26, 0.07, 0.025, [1, 0.1, 0.05]);
-    }, o, 0, 1.15, 0);
+      g.tube({ y0: 0, y1: 0.16, r0: [0.2, 0.16], r1: [0.24, 0.17], cell: CP.feet, cap: "b" });
+      g.tube({ y0: 0.14, y1: 1.42, r0: [0.31, 0.22], r1: [0.23, 0.15], cell: CP.robe, back: T.robe, cap: "t" });
+    }, o);
+    mesh(m, (g) => {
+      g.tube({ n: 8, y0: 0, y1: 0.2, r0: [0.12, 0.12], r1: [0.16, 0.16], cell: CP.head, back: T.robe, v1: 0.55 });
+      g.tube({ n: 8, y0: 0.2, y1: 0.36, r0: [0.16, 0.16], r1: [0.05, 0.08], cell: CP.head, back: T.robe, v0: 0.55, cap: "t" });
+      eyes(g, 0.14, 0.15, 0.045, 0.014, [1, 0.1, 0.05]);
+    }, o, 0, 1.38, 0);
     const arm = mesh(m, (g) => {
-      g.box(-0.07, -0.5, -0.07, 0.07, 0, 0.07, { cell: T.cloth, col: RED });
-      g.box(-0.02, -1.0, -0.01, 0.02, -0.5, 0.06, { col: [0.85, 0.85, 0.9], emi: 0.5, taper: 1 });
-    }, o, 0.3, 1.1, 0.1);
+      g.tube({ y0: -0.55, y1: 0, r0: [0.09, 0.09], r1: [0.07, 0.07], cell: CP.sleeve, cap: "t" });
+      g.box(-0.015, -1.0, -0.01, 0.015, -0.5, 0.05, { col: [0.85, 0.85, 0.9], emi: 0.5, taper: 1 });
+    }, o, 0.27, 1.34, 0.06);
     return (e, t, dt) => {
-      o.position.set(e.x, e.y + (e.s === 0 ? Math.abs(Math.sin(t * 6 + e.id)) * 0.05 : 0), 0);
+      o.position.set(e.x, e.y + (e.s === 0 ? Math.abs(Math.sin(t * 6 + e.id)) * 0.04 : 0), 0);
       turn(o, e, dt);
       arm.rotation.x = e.s === 1 ? -2.7 + Math.sin(t * 50) * 0.08 : e.s === 2 ? -1.5 : -0.3 + Math.sin(t * 6 + e.id) * 0.2;
       o.rotation.z = e.s === 9 ? e.face * 0.3 : 0;
@@ -62,13 +74,15 @@ export const VIEWS = {
   }),
 
   acolyte: enemy((e, m, o) => {
-    mesh(m, (g) => g.box(-0.34, 0, -0.28, 0.34, 1.3, 0.28, { cell: T.cloth, col: [0.13, 0.11, 0.15], taper: 0.5 }), o);
+    mesh(m, (g) => g.tube({ y0: 0, y1: 1.44, r0: [0.33, 0.22], r1: [0.2, 0.13], cell: AP.robe, back: T.cloth, col: [0.5, 0.42, 0.46], backCol: SOOT, cap: "tb" }), o);
     mesh(m, (g) => {
-      g.box(-0.2, 0, -0.2, 0.2, 0.42, 0.2, { cell: T.cloth, front: T.bone, col: [0.9, 0.9, 0.9] });
-      g.box(-0.3, 0.3, -0.05, -0.2, 0.75, 0.05, { col: [0.75, 0.7, 0.6], taper: 0.1 });
-      g.box(0.2, 0.3, -0.05, 0.3, 0.75, 0.05, { col: [0.75, 0.7, 0.6], taper: 0.1 });
-    }, o, 0, 1.3, 0);
-    const arms = [-1, 1].map((s) => mesh(m, (g) => g.box(-0.06, -0.55, -0.06, 0.06, 0, 0.06, { cell: T.cloth, col: [0.4, 0.04, 0.06] }), o, s * 0.28, 1.22, 0.05));
+      g.tube({ n: 8, y0: 0, y1: 0.34, r0: [0.06, 0.07], r1: [0.11, 0.12], cell: AP.skull, back: T.cloth, backCol: SOOT, cap: "tb" });
+      for (const s of [-1, 1]) {
+        g.box(s * 0.16 - 0.035, 0.26, -0.03, s * 0.16 + 0.035, 0.44, 0.03, { col: BONE });
+        g.box(s * 0.25 - 0.03, 0.4, -0.03, s * 0.25 + 0.03, 0.62, 0.03, { col: BONE, taper: 0 });
+      }
+    }, o, 0, 1.42, 0);
+    const arms = [-1, 1].map((s) => mesh(m, (g) => g.tube({ y0: -0.6, y1: 0, r0: [0.1, 0.1], r1: [0.07, 0.07], cell: AP.sleeve, col: [0.5, 0.42, 0.46], cap: "t" }), o, s * 0.25, 1.36, 0.05));
     const orb = glowCard("orb", 1, 1, T.glow, [1, 0.2, 0.1]); orb.position.set(0, 1.5, 0.6); o.add(orb);
     return (e, t, dt) => {
       o.position.set(e.x, e.y + Math.sin(t * 2 + e.id) * 0.12, 0);
@@ -82,14 +96,18 @@ export const VIEWS = {
 
   imp: enemy((e, m, o) => {
     mesh(m, (g) => {
-      g.box(-0.2, 0, -0.18, 0.2, 0.36, 0.18, { cell: T.demon });
-      g.box(-0.17, 0.32, -0.16, 0.17, 0.62, 0.16, { cell: T.demon });
-      eyes(g, 0.44, 0.165, 0.08, 0.035, YEL);
-      g.box(-0.17, 0.6, -0.04, -0.09, 0.82, 0.04, { col: [0.1, 0.02, 0.02], taper: 0 });
-      g.box(0.09, 0.6, -0.04, 0.17, 0.82, 0.04, { col: [0.1, 0.02, 0.02], taper: 0 });
+      g.tube({ y0: 0.1, y1: 0.4, r0: [0.08, 0.07], r1: [0.12, 0.09], cell: IP.body, back: T.demon, cap: "b" });
+      g.tube({ n: 8, y0: 0.38, y1: 0.56, r0: [0.1, 0.1], r1: [0.17, 0.15], cell: IP.face, back: T.demon, v1: 0.55 });
+      g.tube({ n: 8, y0: 0.56, y1: 0.7, r0: [0.17, 0.15], r1: [0.1, 0.1], cell: IP.face, back: T.demon, v0: 0.55, cap: "t" });
+      for (const s of [-1, 1]) {
+        g.quad([s * 0.15, 0.5, 0], [s * 0.42, 0.66, -0.03], [s * 0.36, 0.72, -0.03], [s * 0.15, 0.62, 0], T.demon);
+        g.quad([s * 0.15, 0.62, 0], [s * 0.36, 0.72, -0.03], [s * 0.42, 0.66, -0.03], [s * 0.15, 0.5, 0], T.demon);
+        g.tube({ n: 4, y0: -0.12, y1: 0.14, r0: [0.025, 0.025], r1: [0.04, 0.04], c0: [s * 0.1, 0.03], c1: [s * 0.06, 0], cell: T.demon });
+        g.tube({ n: 4, y0: 0.08, y1: 0.36, r0: [0.022, 0.022], r1: [0.035, 0.035], c0: [s * 0.24, 0.08], c1: [s * 0.12, 0], cell: T.demon });
+      }
     }, o);
     const md = makeMat({ double: true });
-    const wings = [-1, 1].map((s) => mesh(md, (g) => g.quad([0, 0, 0], [s * 0.75, 0.25, 0], [s * 0.8, 0.7, 0], [0, 0.35, 0], T.cloth, [0.3, 0.02, 0.04]), o, s * 0.15, 0.15, -0.15));
+    const wings = [-1, 1].map((s) => mesh(md, (g) => g.quad([0, 0, 0], [s * 0.75, 0.25, 0], [s * 0.8, 0.7, 0], [0, 0.35, 0], T.wing, [0.75, 0.6, 0.6]), o, s * 0.1, 0.18, -0.1));
     return (e, t, dt) => {
       const shake = e.s === 1 ? Math.sin(t * 60) * 0.06 : 0;
       o.position.set(e.x + shake, e.y, 0.1);
@@ -106,13 +124,13 @@ export const VIEWS = {
     mesh(m, (g) => {
       g.box(-0.65, 0, -0.5, 0.65, 0.5, 0.5, { cell: T.booksEvil, taper: 0.85 });
       g.box(-0.5, 0.5, -0.42, 0.5, 0.95, 0.42, { cell: T.booksEvil, taper: 0.8 });
-      g.quad([-0.34, 0.3, 0.5], [0.34, 0.3, 0.5], [0.34, 0.8, 0.47], [-0.34, 0.8, 0.47], T.eye, [1, 1, 1], 1);
+      g.quad([-0.38, 0.22, 0.5], [0.38, 0.22, 0.5], [0.38, 0.86, 0.46], [-0.38, 0.86, 0.46], T.eyeBig, [1, 1, 1], 0.7);
     }, o);
     const tents = [-1, 0, 1].map((k) => {
       const segs = []; let parent = o;
       for (let i = 0; i < 4; i++) {
         const w = 0.1 - i * 0.02;
-        const s = mesh(m, (g) => g.box(-w, 0, -w, w, 0.46, w, { cell: T.flesh, taper: 0.75 }), parent, i ? 0 : k * 0.3, i ? 0.44 : 0.85, i ? 0 : -0.1);
+        const s = mesh(m, (g) => g.tube({ y0: 0, y1: 0.46, r0: [w, w], r1: [w * 0.75, w * 0.75], cell: T.flesh }), parent, i ? 0 : k * 0.3, i ? 0.44 : 0.85, i ? 0 : -0.1);
         segs.push(s); parent = s;
       }
       return segs;
@@ -134,17 +152,15 @@ export const VIEWS = {
   brute: enemy((e, m, o) => {
     const b = new THREE.Group(); o.add(b);
     mesh(m, (g) => {
-      g.box(-0.6, 0.9, -0.42, 0.6, 2.0, 0.42, { cell: T.demon, taper: 1.25 });
-      g.box(-0.3, 2.0, -0.3, 0.3, 2.5, 0.3, { cell: T.demon });
-      eyes(g, 2.22, 0.305, 0.13, 0.05, YEL);
-      g.box(-0.5, 2.3, -0.08, -0.3, 3.0, 0.08, { col: [0.12, 0.02, 0.02], taper: 0 });
-      g.box(0.3, 2.3, -0.08, 0.5, 3.0, 0.08, { col: [0.12, 0.02, 0.02], taper: 0 });
+      g.tube({ n: 8, y0: 0.9, y1: 2.02, r0: [0.36, 0.28], r1: [0.6, 0.34], cell: BP.chest, back: T.demon, cap: "tb" });
+      g.tube({ n: 8, y0: 1.98, y1: 2.5, r0: [0.2, 0.22], r1: [0.25, 0.25], cell: BP.head, back: T.demon, cap: "t" });
+      for (const s of [-1, 1]) {
+        g.box(s * 0.36 - 0.09, 2.3, -0.08, s * 0.36 + 0.09, 2.7, 0.08, { col: HORN, taper: 0.7 });
+        g.box(s * 0.5 - 0.07, 2.62, -0.07, s * 0.5 + 0.07, 3.05, 0.07, { col: HORN, taper: 0 });
+      }
     }, b);
-    const legs = [-1, 1].map((s) => mesh(m, (g) => g.box(-0.22, -0.95, -0.22, 0.22, 0, 0.22, { cell: T.demon, col: [0.7, 0.7, 0.7] }), b, s * 0.35, 0.95, 0));
-    const arms = [-1, 1].map((s) => mesh(m, (g) => {
-      g.box(-0.2, -1.25, -0.2, 0.2, 0, 0.2, { cell: T.demon });
-      g.box(-0.24, -1.55, -0.24, 0.24, -1.2, 0.24, { col: [0.14, 0.02, 0.02] });
-    }, b, s * 0.92, 1.95, 0));
+    const legs = [-1, 1].map((s) => mesh(m, (g) => g.tube({ y0: -0.95, y1: 0, r0: [0.2, 0.22], r1: [0.24, 0.24], cell: s < 0 ? BP.legL : BP.legR, back: T.demon, backCol: [0.5, 0.5, 0.5] }), b, s * 0.26, 0.95, 0));
+    const arms = [-1, 1].map((s) => mesh(m, (g) => g.tube({ y0: -1.5, y1: 0, r0: [0.2, 0.2], r1: [0.22, 0.22], cell: s < 0 ? BP.armL : BP.armR, back: T.demon, cap: "tb" }), b, s * 0.8, 1.95, 0));
     return (e, t, dt) => {
       o.position.set(e.x, e.y, 0);
       turn(o, e, dt);
@@ -157,24 +173,25 @@ export const VIEWS = {
     };
   }),
 
+  // Mephistopheles: a gaunt figure in a long coat, with the face underneath showing.
   boss: enemy((e, m, o) => {
     const md = makeMat({ double: true });
     mesh(m, (g) => {
-      g.box(-0.7, 0, -0.45, 0.7, 1.7, 0.45, { cell: T.cloth, col: [0.1, 0.02, 0.03], taper: 0.75, skip: "d" });
-      g.box(-0.6, 1.6, -0.36, 0.6, 2.25, 0.36, { cell: T.demon, taper: 1.1 });
-      g.box(-0.4, 2.25, -0.38, 0.4, 3.0, 0.38, { cell: T.demon, front: T.meph });
+      g.tube({ n: 8, y0: 0, y1: 2.3, r0: [0.6, 0.4], r1: [0.5, 0.28], cell: MP.coat, back: T.cloth, backCol: SOOT, cap: "tb" });
+      g.tube({ n: 8, y0: 2.25, y1: 2.6, r0: [0.2, 0.22], r1: [0.36, 0.34], cell: T.mephFace, back: T.demon, v1: 0.4 });
+      g.tube({ n: 8, y0: 2.6, y1: 3.05, r0: [0.36, 0.34], r1: [0.3, 0.3], cell: T.mephFace, back: T.demon, v0: 0.4, cap: "t" });
       for (const s of [-1, 1]) {
-        g.box(s * 0.38 - 0.1, 2.8, -0.1, s * 0.38 + 0.1, 3.3, 0.1, { col: [0.08, 0.02, 0.02], taper: 0.7 });
-        g.box(s * 0.56 - 0.08, 3.25, -0.08, s * 0.56 + 0.08, 3.85, 0.08, { col: [0.08, 0.02, 0.02], taper: 0 });
+        g.box(s * 0.36 - 0.1, 2.85, -0.1, s * 0.36 + 0.1, 3.35, 0.1, { col: HORN, taper: 0.7 });
+        g.box(s * 0.56 - 0.08, 3.3, -0.08, s * 0.56 + 0.08, 3.9, 0.08, { col: HORN, taper: 0 });
       }
-      g.quad([-0.22, 1.7, 0.4], [0.22, 1.7, 0.4], [0.22, 2.14, 0.4], [-0.22, 2.14, 0.4], T.sigil, [1, 0.8, 0.1], 1);
+      g.quad([-0.2, 1.6, 0.36], [0.2, 1.6, 0.36], [0.2, 2.0, 0.34], [-0.2, 2.0, 0.34], T.sigil, [1, 0.8, 0.1], 1);
     }, o);
     const wings = [-1, 1].map((s) => mesh(md, (g) => {
-      g.quad([0, 0, 0], [s * 1.5, -0.9, 0], [s * 2.9, 1.5, 0], [s * 0.6, 1.3, 0], T.cloth, [0.32, 0.02, 0.05]);
-      g.quad([s * 1.5, -0.9, 0], [s * 3.0, -0.3, 0], [s * 2.9, 1.5, 0], [s * 2.0, 0.4, 0], T.cloth, [0.22, 0.01, 0.03]);
-    }, o, s * 0.5, 1.9, -0.4));
+      g.quad([0, 0, 0], [s * 1.5, -0.9, 0], [s * 2.9, 1.5, 0], [s * 0.6, 1.3, 0], T.wing, [0.8, 0.5, 0.5]);
+      g.quad([s * 1.5, -0.9, 0], [s * 3.0, -0.3, 0], [s * 2.9, 1.5, 0], [s * 2.0, 0.4, 0], T.wing, [0.55, 0.35, 0.35]);
+    }, o, s * 0.4, 1.9, -0.35));
     const arms = [-1, 1].map((s) => {
-      const a = mesh(m, (g) => g.box(-0.13, -1.1, -0.13, 0.13, 0, 0.13, { cell: T.demon, taper: 1 }), o, s * 0.8, 2.15, 0.05);
+      const a = mesh(m, (g) => g.tube({ y0: -1.1, y1: 0, r0: [0.11, 0.11], r1: [0.14, 0.14], cell: MP.sleeve, cap: "t" }), o, s * 0.64, 2.15, 0.05);
       const f = glowCard("bossfire", 0.9, 1.2, T.flame, [1, 0.35, 0.1]); f.position.set(0, -0.9, 0.2); a.add(f);
       return a;
     });
@@ -229,7 +246,7 @@ export const VIEWS = {
 
   drink: (e) => {
     const o = new THREE.Group();
-    const can = new THREE.Mesh(shared("can", (g) => g.box(-0.15, 0, -0.15, 0.15, 0.52, 0.15, { cell: T.can, top: T.white })), LIT);
+    const can = new THREE.Mesh(shared("can", (g) => g.tube({ n: 8, y0: 0, y1: 0.52, r0: [0.14, 0.14], cell: T.can, cap: "tb", emi: 0.25 })), LIT);
     const halo = glowCard("canHalo", 1.3, 1.3, T.glow, [0.35, 0.45, 0.5]); halo.position.set(0, 0.3, -0.3);
     o.add(can, halo); const c = cage(o);
     return { obj: o, update: (e, t, dt, G) => {
@@ -240,7 +257,7 @@ export const VIEWS = {
   },
   treasure: (e) => {
     const o = new THREE.Group();
-    const b = new THREE.Mesh(shared("gold", (g) => g.box(-0.2, 0, -0.06, 0.2, 0.5, 0.06, { cell: T.gold, emi: 0.6 })), LIT);
+    const b = new THREE.Mesh(shared("gold", (g) => g.box(-0.22, 0, -0.07, 0.22, 0.5, 0.07, { cell: T.gold, emi: 0.5 })), LIT);
     o.add(b); const c = cage(o);
     return { obj: o, update: (e, t, dt, G) => {
       const locked = e.lock !== "" && !G.flags.has(e.lock);
@@ -255,7 +272,7 @@ export const VIEWS = {
     mesh(m, (g) => {
       if (e.pid === "book") { g.box(-0.3, 0, -0.08, 0.3, 0.72, 0.08, { cell: T.cover, emi: 0.5 }); g.box(-0.26, 0.03, -0.06, 0.3, 0.69, 0.06, { cell: T.paper, emi: 0.5, skip: "fb" }); }
       else if (e.pid === "charm") { g.quad([-0.38, 0, 0], [0.38, 0, 0], [0.38, 0.76, 0], [-0.38, 0.76, 0], T.sigil, [1, 0.12, 0.12], 1); g.quad([-0.42, -0.04, -0.02], [0.42, -0.04, -0.02], [0.42, 0.8, -0.02], [-0.42, 0.8, -0.02], T.sigil, [0.85, 0.85, 0.95], 1); }
-      else g.box(-0.34, 0, -0.1, 0.34, 0.85, 0.1, { cell: T.star, col: [0.2, 0.16, 0.44], taper: 0.55, emi: 0.35 });
+      else g.box(-0.34, 0, -0.1, 0.34, 0.85, 0.1, { cell: T.star, col: [0.7, 0.6, 1], taper: 0.55, emi: 0.35 });
     }, spin);
     spin.position.y = 1.15; o.add(spin);
     const halo = glowCard("itemHalo", 2.6, 2.6, T.glow, [0.55, 0.75, 0.16]); halo.position.set(0, 1.5, -0.4); o.add(halo);
@@ -276,7 +293,7 @@ export const VIEWS = {
   },
   puzzle: (e) => {
     const o = new THREE.Group(), m = makeMat({ unlit: true });
-    mesh(LIT, (g) => { g.box(-0.5, 0, -0.45, 0.5, 0.2, 0.45, { cell: T.stone }); g.box(-0.35, 0.2, -0.3, 0.35, 1.0, 0.3, { cell: T.stone, taper: 0.8 }); }, o);
+    mesh(LIT, (g) => { g.box(-0.5, 0, -0.45, 0.5, 0.2, 0.45, { cell: T.altar }); g.box(-0.35, 0.2, -0.3, 0.35, 1.0, 0.3, { cell: T.altar, taper: 0.8 }); }, o);
     const s = mesh(m, (g) => g.quad([-0.55, 0, 0], [0.55, 0, 0], [0.55, 1.1, 0], [-0.55, 1.1, 0], T.sigil, [1, 1, 1], 1), o, 0, 1.25, 0);
     const halo = glowCard("pzHalo", 2.2, 2.2, T.glow, [0.5, 0.5, 0.5]); halo.material = m; halo.position.set(0, 1.8, -0.2); o.add(halo);
     o.position.set(e.x, e.y, -0.8);
@@ -299,7 +316,7 @@ export const VIEWS = {
   },
   sw: (e) => {
     const o = new THREE.Group(), m = makeMat({ unlit: true });
-    mesh(LIT, (g) => g.box(-0.45, 0, -0.3, 0.45, 1, 0.3, { cell: T.stone }), o);
+    mesh(LIT, (g) => g.box(-0.45, 0, -0.3, 0.45, 1, 0.3, { cell: T.altar }), o);
     mesh(m, (g) => g.quad([-0.4, 0.1, 0.32], [0.4, 0.1, 0.32], [0.4, 0.9, 0.32], [-0.4, 0.9, 0.32], T.sigil, [1, 1, 1], 1), o);
     o.position.set(e.x, e.y, 0);
     return { obj: o, update: (e, t, dt, G) => {

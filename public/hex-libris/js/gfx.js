@@ -6,8 +6,8 @@
 import * as THREE from "../vendor/three.module.min.js";
 export { THREE };
 
-export const RW = 384, RH = 216;
-const CELL = 32, ATLAS = 512, MAXL = 6;
+export const RW = 480, RH = 270;
+const CELL = 64, ATLAS = 1024, MAXL = 6;
 
 export function rng(seed) {
   let s = seed >>> 0 || 1;
@@ -16,263 +16,107 @@ export function rng(seed) {
 
 // ---------------------------------------------------------------- atlas
 
-// [cellX, cellY, widthInCells, heightInCells]
+// [cellX, cellY, widthInCells, heightInCells]. The photographs are baked into
+// img/atlas.webp by tools/hex-libris/bake_atlas.py and must sit where this
+// table says. white, glow, hex, flame, sigil and the signs are painted here.
 export const T = {
   white: [0, 0], stone: [1, 0], wood: [2, 0], panel: [3, 0], booksA: [4, 0], booksB: [5, 0],
   booksEvil: [6, 0], carpet: [7, 0], wall: [8, 0], plaid: [9, 0], face: [10, 0], hair: [11, 0],
   knit: [12, 0], torso: [13, 0], cloth: [14, 0], demon: [15, 0],
   can: [0, 1], roof: [1, 1], flesh: [2, 1], eye: [3, 1], glow: [4, 1], hex: [5, 1],
   paper: [6, 1], flame: [7, 1], robe: [8, 1], tower: [9, 1], gold: [10, 1], bone: [11, 1],
-  cover: [12, 1], star: [13, 1],
-  window: [0, 14, 2, 2], sigil: [2, 14, 2, 2], meph: [4, 14, 2, 2],
+  cover: [12, 1], star: [13, 1], brick: [14, 1], concrete: [15, 1],
+  shelf: [0, 2, 4, 4], shelfEvil: [4, 2, 4, 4], window: [8, 2, 2, 3], sigil: [10, 2, 2, 2], skyline: [12, 2, 4, 2],
+  parquet: [10, 4, 2, 2], tiles: [12, 4, 2, 2], ceiling: [14, 4, 2, 2], globe: [8, 5], poster: [9, 5],
+  cultist: [0, 6, 2, 4], acolyte: [2, 6, 2, 4], brute: [4, 6, 3, 4], meph: [7, 6, 2, 4], mephFace: [9, 6, 2, 2],
+  imp: [11, 6, 2, 2], wing: [13, 6, 2, 2], eyeBig: [9, 8, 2, 2], skirt: [11, 8, 2, 2], hairLong: [13, 8, 1, 2],
+  catalog: [14, 8, 2, 2], altar: [0, 10, 2, 2], brickBig: [2, 10, 2, 2], stoneBig: [4, 10, 2, 2], roofBig: [6, 10, 2, 2],
+  sock: [8, 10], shoe: [9, 10], book: [10, 10], crt: [12, 10, 2, 2],
 };
 
+// Neon signs, four cells wide. Painted white so the level can tint them.
+export const SIGNS = ["QUIET PLEASE", "RETURNS", "REFERENCE", "OCCULT 133", "HAIL", "NO EXIT", "PERIODICALS", "SILENCE"];
+SIGNS.forEach((s, i) => { T["sign" + i] = [(i & 1) * 4, 12 + (i >> 1), 4, 1]; });
+
+// A piece of a cell: fractions of its width and height, measured from the top left.
+export const part = (c, x0, y0, x1, y1) => {
+  const w = c[2] || 1, h = c[3] || 1;
+  return [c[0] + x0 * w, c[1] + y0 * h, (x1 - x0) * w, (y1 - y0) * h];
+};
+// The one-cell square of a big piece that tile (x, y) of the level should show.
+export const tileOf = (c, x, y) => [c[0] + (x % c[2] + c[2]) % c[2], c[1] + c[3] - 1 - (y % c[3] + c[3]) % c[3]];
+
 function paintAtlas(g) {
-  const paint = (cell, seed, fn) => {
+  const paint = (cell, fn) => {
     const w = (cell[2] || 1) * CELL, h = (cell[3] || 1) * CELL;
     g.save();
     g.translate(cell[0] * CELL, cell[1] * CELL);
     g.beginPath(); g.rect(0, 0, w, h); g.clip();
-    fn(rng(seed), w, h);
+    fn(w, h);
     g.restore();
   };
   const px = (x, y, c, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-  const rgb = (r, gg, b) => `rgb(${r | 0},${gg | 0},${b | 0})`;
-  const speck = (r, w, h, base, amt) => {
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const v = (r() - 0.5) * amt;
-      px(x, y, rgb(base[0] + v, base[1] + v, base[2] + v));
-    }
-  };
-  const books = (r, w, h, palette, eyes) => {
-    px(0, 0, "#1c120c", w, h);
-    for (let s = 0; s < 2; s++) {
-      const base = s * 16 + 14;
-      px(0, base, "#5a3a22", w, 2);
-      for (let x = 0; x < w;) {
-        const bw = 2 + (r() * 3 | 0), bh = 9 + (r() * 5 | 0);
-        const c = palette[r() * palette.length | 0];
-        px(x, base - bh, c, bw, bh);
-        px(x, base - bh, "rgba(255,255,255,0.18)", 1, bh);
-        if (r() < 0.4) px(x, base - bh + 2, "rgba(255,230,150,0.5)", bw, 1);
-        if (eyes && r() < 0.18) { px(x, base - 6, "#ffe14a", bw, 1); px(x + (bw >> 1), base - 6, "#000"); }
-        x += bw;
-      }
-    }
-  };
 
-  paint(T.white, 1, (r, w, h) => px(0, 0, "#fff", w, h));
-
-  paint(T.stone, 2, (r, w, h) => {
-    speck(r, w, h, [78, 78, 100], 24);
-    for (let y = 0; y < h; y += 8) {
-      px(0, y, "rgba(8,8,20,0.75)", w, 1);
-      for (let x = (y & 8 ? 0 : 8); x < w; x += 16) px(x, y, "rgba(8,8,20,0.75)", 1, 8);
-    }
-  });
-  paint(T.wood, 3, (r, w, h) => {
-    speck(r, w, h, [112, 70, 40], 16);
-    for (let y = 7; y < h; y += 8) px(0, y, "rgba(30,14,6,0.7)", w, 1);
-    for (let i = 0; i < 14; i++) px(r() * w | 0, r() * h | 0, "rgba(40,20,8,0.45)", 3 + r() * 6 | 0, 1);
-  });
-  paint(T.panel, 4, (r, w, h) => {
-    speck(r, w, h, [92, 56, 34], 12);
-    for (let x = 7; x < w; x += 8) { px(x, 0, "rgba(24,10,4,0.75)", 1, h); px(x + 1, 0, "rgba(255,200,140,0.12)", 1, h); }
-  });
-  const calm = ["#3c5a8c", "#6b4a2e", "#8a6a3a", "#2e4a44", "#7a3a34", "#b09a6a", "#4a4a78", "#2c3e66"];
-  paint(T.booksA, 5, (r, w, h) => books(r, w, h, calm, false));
-  paint(T.booksB, 6, (r, w, h) => books(r, w, h, calm, false));
-  paint(T.booksEvil, 7, (r, w, h) => books(r, w, h, ["#5a0a0e", "#16090a", "#8a1414", "#2a0608", "#3a3a3a", "#0a0a0a"], true));
-  paint(T.carpet, 8, (r, w, h) => speck(r, w, h, [48, 56, 96], 30));
-  paint(T.wall, 9, (r, w, h) => {
-    speck(r, w, h, [62, 54, 96], 8);
-    for (let x = 3; x < w; x += 8) px(x, 0, "rgba(20,14,50,0.45)", 2, h);
-    for (let y = 4; y < h; y += 16) for (let x = 7; x < w; x += 16) { px(x, y, "rgba(190,170,255,0.3)", 2, 2); px(x + 8, y + 8, "rgba(190,170,255,0.3)", 2, 2); }
-  });
-  paint(T.plaid, 10, (r, w, h) => {
-    speck(r, w, h, [66, 84, 176], 10);
-    for (let i = 4; i < w; i += 16) { px(i, 0, "rgba(140,80,200,0.55)", 5, h); px(0, i, "rgba(140,80,200,0.55)", w, 5); }
-    for (let i = 13; i < w; i += 16) { px(i, 0, "rgba(220,200,255,0.6)", 1, h); px(0, i, "rgba(220,200,255,0.6)", w, 1); }
-    for (let i = 1; i < w; i += 16) { px(i, 0, "rgba(20,20,70,0.5)", 1, h); px(0, i, "rgba(20,20,70,0.5)", w, 1); }
-  });
-  // Stand-in face; the photo crop is painted over it once it has loaded.
-  paint(T.face, 11, (r, w, h) => {
-    px(0, 0, "#ecc8b4", w, h);
-    px(0, 0, "#c878c0", w, 7); px(0, 7, "#c878c0", 5, 20); px(27, 7, "#c878c0", 5, 20);
-    px(9, 15, "#2a1c30", 4, 3); px(19, 15, "#2a1c30", 4, 3);
-    px(10, 16, "#7aa0d8", 2, 1); px(20, 16, "#7aa0d8", 2, 1);
-    px(8, 20, "rgba(230,120,140,0.5)", 4, 2); px(20, 20, "rgba(230,120,140,0.5)", 4, 2);
-    px(13, 25, "#b8485a", 6, 2);
-  });
-  paint(T.hair, 12, (r, w, h) => {
-    speck(r, w, h, [196, 110, 188], 18);
-    for (let x = 0; x < w; x += 3) for (let y = 0; y < h; y++) {
-      if (((y >> 2) + x) & 1) px(x + (Math.sin(y * 0.6 + x) > 0 ? 1 : 0), y, "rgba(110,50,140,0.45)");
-    }
-    for (let i = 0; i < 20; i++) px(r() * w | 0, r() * h | 0, "rgba(255,200,240,0.5)", 1, 3);
-  });
-  paint(T.knit, 13, (r, w, h) => {
-    speck(r, w, h, [120, 82, 190], 12);
-    for (let x = 0; x < w; x += 4) px(x, 0, "rgba(50,24,100,0.5)", 1, h);
-    for (let y = 0; y < h; y += 2) for (let x = 2; x < w; x += 4) px(x, y, "rgba(200,170,255,0.25)");
-  });
-  paint(T.torso, 14, (r, w, h) => {
-    speck(r, w, h, [120, 82, 190], 12);
-    for (let x = 0; x < w; x += 4) px(x, 0, "rgba(50,24,100,0.5)", 1, h);
-    px(10, 0, "#ecebf6", 12, h); px(10, 0, "rgba(40,30,90,0.5)", 1, h); px(21, 0, "rgba(40,30,90,0.5)", 1, h);
-    for (let y = 5; y < h; y += 7) px(15, y, "#9a9ac0", 2, 2);
-    px(11, 0, "#d8d6ea", 10, 3);
-  });
-  paint(T.cloth, 15, (r, w, h) => {
-    speck(r, w, h, [205, 205, 205], 16);
-    for (let x = 0; x < w; x++) {
-      const s = Math.sin(x * 0.8) * 0.5 + 0.5;
-      px(x, 0, `rgba(0,0,0,${(0.42 * s).toFixed(2)})`, 1, h);
-    }
-  });
-  paint(T.demon, 16, (r, w, h) => {
-    speck(r, w, h, [168, 30, 24], 46);
-    for (let i = 0; i < 9; i++) {
-      let x = r() * w | 0, y = r() * h | 0;
-      for (let k = 0; k < 9; k++) { px(x, y, "rgba(20,0,0,0.75)"); x += r() < 0.5 ? 1 : 0; y += r() < 0.6 ? 1 : -1; }
-    }
-  });
-  paint(T.can, 17, (r, w, h) => {
-    px(0, 0, "#f1f2f4", w, h);
-    px(0, 0, "#9aa0aa", w, 3); px(0, h - 3, "#9aa0aa", w, 3);
-    for (let k = 0; k < 3; k++) for (let y = 7; y < 25; y++) {
-      const x = 9 + k * 6 + Math.round(Math.sin(y * 0.5 + k) * 1.2);
-      px(x, y, y > 20 ? "#bfe6d2" : "#8fd8c0", 2, 1);
-    }
-  });
-  paint(T.roof, 18, (r, w, h) => {
-    speck(r, w, h, [52, 58, 76], 14);
-    px(0, 0, "rgba(10,10,24,0.7)", w, 1); px(0, 0, "rgba(10,10,24,0.7)", 1, h);
-    px(1, 1, "rgba(160,180,255,0.14)", w, 1);
-  });
-  paint(T.flesh, 19, (r, w, h) => {
-    speck(r, w, h, [44, 96, 66], 44);
-    for (let i = 0; i < 12; i++) { const x = r() * w | 0, y = r() * h | 0; px(x, y, "rgba(8,24,14,0.8)", 3, 3); px(x + 1, y + 1, "rgba(150,230,120,0.5)"); }
-  });
-  paint(T.eye, 20, (r, w, h) => {
-    px(0, 0, "#12060a", w, h);
-    const cx = w / 2, cy = h / 2;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const dx = (x - cx + 0.5) / 14, dy = (y - cy + 0.5) / 9, d = dx * dx + dy * dy;
-      if (d < 1) px(x, y, d < 0.3 ? "#ffd21e" : d < 0.75 ? "#e8a81a" : "#7a2a0a");
-    }
-    px(cx - 1, cy - 8, "#060203", 3, 16);
-    px(cx - 6, cy - 5, "rgba(255,255,255,0.8)", 2, 2);
-  });
-  paint(T.glow, 21, (r, w, h) => {
-    px(0, 0, "#000", w, h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const d = Math.hypot(x - w / 2 + 0.5, y - h / 2 + 0.5) / (w / 2);
-      const v = Math.max(0, 1 - d); const c = v * v * 255 | 0;
-      px(x, y, rgb(c, c, c));
-    }
+  paint(T.white, (w, h) => px(0, 0, "#fff", w, h));
+  paint(T.glow, (w, h) => {
+    const d = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    d.addColorStop(0, "#fff"); d.addColorStop(0.35, "#777"); d.addColorStop(1, "#000");
+    px(0, 0, "#000", w, h); g.fillStyle = d; g.fillRect(0, 0, w, h);
   });
   // Grey, so the same cell can be tinted red for the cult's seals and green
   // for Lisa's magic.
-  paint(T.hex, 22, (r, w, h) => {
+  paint(T.hex, (w, h) => {
     px(0, 0, "#0a0a0a", w, h);
-    for (let y = 0; y < h; y += 8) for (let x = (y & 8 ? 4 : 0); x < w; x += 8) {
-      px(x, y, "#8a8a8a", 5, 1); px(x, y, "#8a8a8a", 1, 5);
-      if (r() < 0.5) px(x + 2, y + 2, "#ffffff", 2, 2); else px(x + 2, y + 3, "#cccccc", 3, 1);
+    const r = rng(22);
+    for (let y = 0; y < h; y += 16) for (let x = (y & 16 ? 8 : 0); x < w; x += 16) {
+      px(x, y, "#8a8a8a", 10, 2); px(x, y, "#8a8a8a", 2, 10);
+      if (r() < 0.5) px(x + 4, y + 4, "#ffffff", 4, 4); else px(x + 4, y + 6, "#cccccc", 6, 2);
     }
   });
-  paint(T.paper, 23, (r, w, h) => {
-    speck(r, w, h, [236, 228, 200], 8);
-    for (let y = 6; y < h - 3; y += 4) px(4, y, "rgba(60,60,110,0.6)", 18 + (r() * 7 | 0), 1);
-  });
-  paint(T.flame, 24, (r, w, h) => {
+  paint(T.flame, (w, h) => {
     px(0, 0, "#000", w, h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const t = y / h, half = 2 + 12 * Math.pow(t, 1.4) * (t < 0.85 ? 1 : (1 - t) / 0.15 * 0.6 + 0.4);
-      const d = Math.abs(x - w / 2 + 0.5) / half;
-      if (d < 1) { const v = (1 - d) * (0.4 + 0.6 * t); px(x, y, rgb(255 * Math.min(1, v * 1.6), 235 * v * v, 120 * v * v * v)); }
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+      const t = y / h, half = 4 + 24 * Math.pow(t, 1.4) * (t < 0.85 ? 1 : (1 - t) / 0.15 * 0.6 + 0.4);
+      const d = Math.abs(x - w / 2 + 1) / half;
+      if (d < 1) { const v = (1 - d) * (0.4 + 0.6 * t); px(x, y, `rgb(${255 * Math.min(1, v * 1.6) | 0},${235 * v * v | 0},${120 * v * v * v | 0})`, 2, 2); }
     }
   });
-  paint(T.robe, 25, (r, w, h) => {
-    speck(r, w, h, [205, 205, 205], 16);
-    for (let x = 0; x < w; x++) px(x, 0, `rgba(0,0,0,${(0.4 * (Math.sin(x * 0.8) * 0.5 + 0.5)).toFixed(2)})`, 1, h);
-    // An inverted star on the chest, so the robes read as the cult's.
-    const pts = []; for (let i = 0; i < 5; i++) { const a = Math.PI / 2 + i * Math.PI * 0.8; pts.push([16 + Math.cos(a) * 7, 12 + Math.sin(a) * 7]); }
-    g.strokeStyle = "#000"; g.lineWidth = 1.3; g.beginPath();
-    pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.stroke();
-  });
-  paint(T.tower, 26, (r, w, h) => {
-    px(0, 0, "#0c0e1c", w, h);
-    for (let y = 2; y < h; y += 4) for (let x = 2; x < w; x += 4) if (r() < 0.3) px(x, y, r() < 0.8 ? "#d8b85a" : "#8ab0e8", 2, 2);
-  });
-  paint(T.gold, 27, (r, w, h) => { speck(r, w, h, [236, 196, 70], 30); px(0, 0, "rgba(255,255,220,0.5)", w, 3); px(3, 6, "rgba(120,70,10,0.6)", w - 6, 1); px(3, h - 7, "rgba(120,70,10,0.6)", w - 6, 1); });
-  paint(T.bone, 28, (r, w, h) => {
-    speck(r, w, h, [214, 206, 180], 14);
-    px(6, 11, "#0a0406", 7, 7); px(19, 11, "#0a0406", 7, 7); px(8, 13, "#ff2a1a", 3, 3); px(21, 13, "#ff2a1a", 3, 3);
-    px(14, 20, "#0a0406", 4, 3); for (let x = 8; x < 24; x += 3) px(x, 26, "#0a0406", 1, 4);
-  });
-  paint(T.cover, 29, (r, w, h) => {
-    speck(r, w, h, [70, 110, 60], 16);
-    px(0, 0, "rgba(10,30,10,0.7)", 3, h); px(5, 4, "#e8e04a", w - 9, 1); px(5, h - 5, "#e8e04a", w - 9, 1);
-    px(13, 11, "#e8e04a", 7, 9); px(15, 13, "#2a5a22", 3, 5);
-  });
-  paint(T.star, 30, (r, w, h) => { px(0, 0, "#fff", w, h); for (let i = 0; i < 16; i++) px(r() * w | 0, r() * h | 0, r() < 0.5 ? "#b8a8ff" : "#6a5acc", 1, 1); });
-
-  paint(T.window, 40, (r, w, h) => {
-    const sky = g.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, "#0a0c22"); sky.addColorStop(0.6, "#1c1c48"); sky.addColorStop(1, "#3a2858");
-    g.fillStyle = sky; g.fillRect(0, 0, w, h);
-    for (let x = 2; x < w - 2;) {
-      const bw = 4 + (r() * 7 | 0), bh = 10 + (r() * 26 | 0);
-      px(x, h - bh, "#070812", bw, bh);
-      for (let yy = h - bh + 2; yy < h - 2; yy += 3) for (let xx = x + 1; xx < x + bw - 1; xx += 2) if (r() < 0.3) px(xx, yy, "#d8b85a");
-      x += bw + (r() * 2 | 0);
-    }
-    px(46, 8, "#c8c8d0", 1, 30); px(44, 20, "#c8c8d0", 5, 1); px(45, 6, "#ff2a1a", 3, 3);
-    g.fillStyle = "#1a0f0a";
-    g.fillRect(0, 0, w, 2); g.fillRect(0, h - 2, w, 2); g.fillRect(0, 0, 2, h); g.fillRect(w - 2, 0, 2, h);
-    g.fillRect(w / 2 - 1, 0, 2, h); g.fillRect(0, h / 3 | 0, w, 1); g.fillRect(0, (h * 2 / 3) | 0, w, 1);
-  });
-  paint(T.sigil, 41, (r, w, h) => {
+  paint(T.sigil, (w, h) => {
     g.clearRect(0, 0, w, h);
-    g.strokeStyle = "#fff"; g.lineWidth = 3;
-    g.beginPath(); g.arc(w / 2, h / 2, 27, 0, 7); g.stroke();
+    g.strokeStyle = "#fff"; g.lineWidth = 5;
+    g.beginPath(); g.arc(w / 2, h / 2, 55, 0, 7); g.stroke();
     g.beginPath();
-    for (let i = 0; i <= 5; i++) { const a = Math.PI / 2 + i * Math.PI * 0.8; const x = w / 2 + Math.cos(a) * 26, y = h / 2 + Math.sin(a) * 26; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    for (let i = 0; i <= 5; i++) { const a = Math.PI / 2 + i * Math.PI * 0.8; const x = w / 2 + Math.cos(a) * 53, y = h / 2 + Math.sin(a) * 53; i ? g.lineTo(x, y) : g.moveTo(x, y); }
     g.stroke();
   });
-  paint(T.meph, 42, (r, w, h) => {
-    speck(r, w, h, [120, 14, 16], 30);
-    px(0, 0, "rgba(0,0,0,0.5)", w, 10);
-    for (let k = 0; k < 2; k++) {
-      const ex = k ? 38 : 12;
-      px(ex, 22, "#060203", 14, 8); px(ex + 2, 24, "#ffe14a", 10, 4); px(ex + 6, 23, "#060203", 2, 6);
-      px(ex - 1 + k * 2, 18, "#060203", 14, 2);
-    }
-    px(29, 30, "#3a0406", 6, 10); px(28, 40, "#060203", 3, 2); px(33, 40, "#060203", 3, 2);
-    px(14, 46, "#060203", 36, 8);
-    for (let x = 15; x < 49; x += 4) { px(x, 46, "#f0e8c8", 3, 3); px(x + 2, 51, "#f0e8c8", 3, 3); }
-    px(26, 56, "#060203", 12, 8);
-  });
+  SIGNS.forEach((s, i) => paint(T["sign" + i], (w, h) => {
+    px(0, 0, "#000", w, h);
+    g.font = "bold 40px Arial, Helvetica, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = "#fff"; g.fillText(s, w / 2, h / 2 + 2, w - 12);
+  }));
 }
 
 export let atlasTex, rainTex, atlasCanvas;
 
+// Resolves once the photographs are in. If they fail to load the game still
+// runs, on flat grey.
 export function initTextures() {
   atlasCanvas = document.createElement("canvas");
   atlasCanvas.width = atlasCanvas.height = ATLAS;
   const g = atlasCanvas.getContext("2d");
+  g.fillStyle = "#777"; g.fillRect(0, 0, ATLAS, ATLAS);
   paintAtlas(g);
   atlasTex = new THREE.CanvasTexture(atlasCanvas);
   atlasTex.magFilter = atlasTex.minFilter = THREE.NearestFilter;
   atlasTex.generateMipmaps = false;
   shared.uMap.value = atlasTex;
 
-  // Lisa's face comes from her picture in the library. If it fails to load
-  // the painted stand-in stays.
-  const img = new Image();
-  img.onload = () => { g.filter = "brightness(1.45) saturate(1.15)"; g.drawImage(img, T.face[0] * CELL, T.face[1] * CELL, CELL, CELL); g.filter = "none"; atlasTex.needsUpdate = true; };
-  img.src = "img/lisa_face.png";
+  const loaded = new Promise((done) => {
+    const img = new Image();
+    img.onload = () => { g.drawImage(img, 0, 0); paintAtlas(g); atlasTex.needsUpdate = true; done(); };
+    img.onerror = done;
+    img.src = "img/atlas.webp";
+  });
 
   const rc = document.createElement("canvas");
   rc.width = rc.height = 64;
@@ -287,6 +131,7 @@ export function initTextures() {
   rainTex.magFilter = rainTex.minFilter = THREE.NearestFilter;
   rainTex.generateMipmaps = false;
   rainTex.wrapS = rainTex.wrapT = THREE.RepeatWrapping;
+  return loaded;
 }
 
 // ---------------------------------------------------------------- shader
@@ -427,6 +272,34 @@ export class Geo {
     if (!skip.includes("l")) this.quad([x0, y0, z0], [x0, y0, z1], [X0, y1, Z1], [X0, y1, Z0], side, col, emi);
     if (!skip.includes("t") && t > 0) this.quad([X0, y1, Z1], [X1, y1, Z1], [X1, y1, Z0], [X0, y1, Z0], o.top || side, col, emi);
     if (!skip.includes("d")) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], o.top || side, col, emi);
+    return this;
+  }
+
+  // A tapered tube with a front-view photograph projected straight through it,
+  // which is how the people here get their bodies. o: y0 y1, r0 r1 as [rx, rz]
+  // at the bottom and top, c0 c1 as [x, z] centres, n sides, cell for the front,
+  // back for the faces turned away, v0 v1 as the slice of the cell from bottom
+  // to top, col, backCol, emi, cap ("t", "b" or both).
+  tube(o) {
+    const n = o.n || 6, r0 = o.r0, r1 = o.r1 || r0, c0 = o.c0 || [0, 0], c1 = o.c1 || c0;
+    const col = o.col || WHITE, emi = o.emi || 0, v0 = o.v0 || 0, v1 = o.v1 === undefined ? 1 : o.v1;
+    const fr = uvRect(o.cell || T.white, [0, 0, 0, 0]), br = o.back ? uvRect(o.back, [0, 0, 0, 0]) : fr;
+    const ring = (a, r, c, y) => [c[0] + Math.sin(a) * r[0], y, c[1] + Math.cos(a) * r[1]];
+    for (let k = 0; k < n; k++) {
+      const a0 = (k - 0.5) * 6.2832 / n - Math.PI, a1 = a0 + 6.2832 / n;
+      const away = Math.cos((a0 + a1) / 2) < 0.01 && o.back, r = away ? br : fr;
+      const u0 = r[0] + (r[1] - r[0]) * (0.5 + 0.5 * Math.sin(a0)), u1 = r[0] + (r[1] - r[0]) * (0.5 + 0.5 * Math.sin(a1));
+      this.quad(ring(a0, r0, c0, o.y0), ring(a1, r0, c0, o.y0), ring(a1, r1, c1, o.y1), ring(a0, r1, c1, o.y1),
+        null, away ? o.backCol || col : col, emi, [u0, u1, r[2] + (r[3] - r[2]) * v0, r[2] + (r[3] - r[2]) * v1]);
+    }
+    const cap = o.cap || "";
+    const lid = (r, c, y, up) => {
+      const p = [[-0.7, 0.7], [0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].map(([x, z]) => [c[0] + x * r[0], y, c[1] + z * r[1]]);
+      if (!up) p.reverse();
+      this.quad(p[0], p[1], p[2], p[3], o.back || o.cell, o.backCol || col, emi);
+    };
+    if (cap.includes("t")) lid(r1, c1, o.y1, true);
+    if (cap.includes("b")) lid(r0, c0, o.y0, false);
     return this;
   }
 

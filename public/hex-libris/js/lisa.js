@@ -1,78 +1,76 @@
-// Lisa. Built from her picture in the library: long wavy hair, a cardigan
-// over a white blouse, a long plaid skirt, slouched socks, a book under one
-// arm. The colours are moved into purples and blues. Her body is rigid boxes
-// on joints, the way a 1998 console would have it; her hair, skirt and cloak
-// are cloth that trails behind her.
+// Lisa. Her picture in the library is projected straight onto a low-poly
+// body: the face, the hair, the blouse and cardigan, the long plaid skirt,
+// the slouched socks, the book under one arm. The cardigan is pushed toward
+// violet so she reads as purple and blue. Her limbs are rigid tubes on joints;
+// her hair, skirt and cloak are cloth that trails behind her.
 
 import { THREE, T, mesh, makeMat, Cloth, GLOW } from "./gfx.js";
 
-const SKIN = [0.97, 0.82, 0.74], SOCK = [0.86, 0.84, 0.98], SHOE = [0.22, 0.18, 0.42];
-const BOOK = [0.25, 0.36, 0.9], CREAM = [0.95, 0.93, 0.85];
+const SKIN = [0.97, 0.8, 0.72], DIM = [0.75, 0.75, 0.75];
 export const ATK_TIME = 0.3;
 
 export function makeLisa(scene) {
   const mat = makeMat(), matD = makeMat({ double: true });
   const root = new THREE.Group(); scene.add(root);
-  const body = new THREE.Group(); body.position.y = 0.84; root.add(body);
+  const body = new THREE.Group(); body.position.y = 0.86; root.add(body);
 
-  mesh(mat, (g) => g.box(-0.15, -0.08, -0.1, 0.15, 0.06, 0.1, { cell: T.plaid }), body);
+  mesh(mat, (g) => g.tube({ y0: -0.07, y1: 0.08, r0: [0.14, 0.1], r1: [0.115, 0.085], cell: T.plaid }), body);
   const torso = mesh(mat, (g) => {
-    g.box(-0.17, 0, -0.1, 0.17, 0.44, 0.1, { cell: T.knit, front: T.torso });
-    g.box(-0.05, 0.44, -0.05, 0.05, 0.5, 0.05, { col: SKIN });
-  }, body, 0, 0.06, 0);
+    g.tube({ y0: 0, y1: 0.26, r0: [0.115, 0.085], r1: [0.15, 0.1], cell: T.torso, back: T.knit, v1: 0.55 });
+    g.tube({ y0: 0.26, y1: 0.46, r0: [0.15, 0.1], r1: [0.165, 0.085], cell: T.torso, back: T.knit, v0: 0.55, cap: "t" });
+    g.tube({ y0: 0.44, y1: 0.56, r0: [0.042, 0.042], col: SKIN });
+  }, body, 0, 0.08, 0);
   const head = mesh(mat, (g) => {
-    g.box(-0.14, 0, -0.14, 0.14, 0.3, 0.14, { cell: T.hair, front: T.face });
-    g.box(-0.165, 0.2, -0.17, 0.165, 0.35, 0.12, { cell: T.hair });
-  }, torso, 0, 0.5, 0);
-  head.scale.setScalar(1.18); // a little large, so her face reads at this size
+    g.tube({ n: 8, y0: 0, y1: 0.09, r0: [0.05, 0.06], r1: [0.082, 0.09], cell: T.face, back: T.hair, v1: 0.4, cap: "b" });
+    g.tube({ n: 8, y0: 0.09, y1: 0.19, r0: [0.082, 0.09], r1: [0.086, 0.096], cell: T.face, back: T.hair, v0: 0.4, v1: 0.85 });
+    g.tube({ n: 8, y0: 0.19, y1: 0.25, r0: [0.086, 0.096], r1: [0.05, 0.06], cell: T.face, back: T.hair, v0: 0.85, cap: "t" });
+  }, torso, 0, 0.54, 0);
+  head.scale.setScalar(1.15);
 
   const arm = (sx) => {
-    const up = mesh(mat, (g) => g.box(-0.05, -0.28, -0.05, 0.05, 0, 0.05, { cell: T.knit }), torso, sx * 0.22, 0.42, 0);
+    const up = mesh(mat, (g) => g.tube({ y0: -0.27, y1: 0, r0: [0.04, 0.04], r1: [0.048, 0.048], cell: T.knit, cap: "t" }), torso, sx * 0.19, 0.43, 0);
     const lo = mesh(mat, (g) => {
-      g.box(-0.045, -0.24, -0.045, 0.045, 0, 0.045, { cell: T.knit });
-      g.box(-0.04, -0.32, -0.04, 0.04, -0.24, 0.04, { col: SKIN });
-    }, up, 0, -0.28, 0);
+      g.tube({ y0: -0.24, y1: 0, r0: [0.034, 0.034], r1: [0.04, 0.04], cell: T.knit });
+      g.box(-0.03, -0.32, -0.03, 0.03, -0.24, 0.03, { col: SKIN });
+    }, up, 0, -0.27, 0);
     return [up, lo];
   };
   const leg = (sx) => {
-    const up = mesh(mat, (g) => g.box(-0.06, -0.36, -0.06, 0.06, 0, 0.06, { col: SKIN }), body, sx * 0.08, -0.06, 0);
+    const up = mesh(mat, (g) => g.tube({ y0: -0.4, y1: 0, r0: [0.05, 0.05], r1: [0.068, 0.068], col: SKIN }), body, sx * 0.075, -0.04, 0);
     const lo = mesh(mat, (g) => {
-      g.box(-0.055, -0.36, -0.055, 0.055, 0, 0.055, { col: SOCK });
-      g.box(-0.06, -0.43, -0.06, 0.06, -0.36, 0.13, { col: SHOE });
-    }, up, 0, -0.36, 0);
+      g.tube({ y0: -0.36, y1: 0, r0: [0.042, 0.042], r1: [0.05, 0.05], cell: T.sock });
+      g.box(-0.05, -0.42, -0.06, 0.05, -0.35, 0.14, { cell: T.shoe });
+    }, up, 0, -0.4, 0);
     return [up, lo];
   };
   const [armL, elbL] = arm(-1), [armR, elbR] = arm(1);
   const [legL, kneeL] = leg(-1), [legR, kneeR] = leg(1);
-  mesh(mat, (g) => {
-    g.box(-0.035, -0.15, -0.11, 0.035, 0.13, 0.11, { col: BOOK });
-    g.box(-0.022, -0.14, 0, 0.022, 0.12, 0.118, { col: CREAM });
-  }, elbR, 0, -0.3, 0.05);
+  mesh(mat, (g) => g.box(-0.03, -0.15, -0.11, 0.03, 0.13, 0.11, { cell: T.book, col: DIM }), elbR, 0, -0.3, 0.05);
 
   // The charm of the apocrypha, worn once she has it back.
   const charm = mesh(mat, (g) => {
-    g.quad([-0.06, 0.26, 0.106], [0.06, 0.26, 0.106], [0.06, 0.38, 0.106], [-0.06, 0.38, 0.106], T.sigil, [1, 0.15, 0.15], 1);
+    g.quad([-0.05, 0.27, 0.112], [0.05, 0.27, 0.112], [0.05, 0.37, 0.112], [-0.05, 0.37, 0.112], T.sigil, [1, 0.15, 0.15], 1);
   }, torso);
   const palms = mesh(GLOW, (g) => g.card(0, -0.3, 0, 0.6, 0.6, T.glow, [0.8, 0.3, 1]), root, 0, 1.2, 0.5);
 
   const skirt = new Cloth({
-    cols: 10, rows: 4, ring: true, anchor: body, cell: T.plaid, col: [1, 1, 1], stiff: 0.24, len: 0.22, mat: matD,
-    rest: (c, r, o) => { const a = c / 10 * Math.PI * 2, R = 0.16 + r * 0.09; o.set(Math.sin(a) * R, 0.04 - r * 0.2, Math.cos(a) * R * 0.85); },
+    cols: 10, rows: 5, ring: true, anchor: body, cell: T.skirt, col: [1, 1, 1], stiff: 0.24, len: 0.17, mat: matD,
+    rest: (c, r, o) => { const a = c / 10 * Math.PI * 2, R = 0.125 + r * 0.07; o.set(Math.sin(a) * R, 0.07 - r * 0.155, Math.cos(a) * R * 0.85); },
   });
   const hair = new Cloth({
-    cols: 7, rows: 5, ring: false, anchor: head, cell: T.hair, col: [1, 1, 1], stiff: 0.13, len: 0.17, mat: matD,
-    rest: (c, r, o) => { const a = (c / 6 - 0.5) * 3.9, R = 0.165 + r * 0.016; o.set(Math.sin(a) * R, 0.27 - r * 0.17, -Math.cos(a) * R); },
+    cols: 7, rows: 6, ring: false, anchor: head, cell: T.hairLong, col: [1, 1, 1], stiff: 0.13, len: 0.11, mat: matD,
+    rest: (c, r, o) => { const a = (c / 6 - 0.5) * 4.2, R = 0.1 + r * 0.012; o.set(Math.sin(a) * R, 0.2 - r * 0.1, -Math.cos(a) * R); },
   });
   const cloak = new Cloth({
-    cols: 5, rows: 5, ring: false, anchor: torso, cell: T.star, col: [0.2, 0.16, 0.44], stiff: 0.11, len: 0.21, mat: matD,
-    rest: (c, r, o) => o.set((c / 4 - 0.5) * 0.42 * (1 + r * 0.16), 0.43 - r * 0.21, -0.12 - r * 0.04),
+    cols: 5, rows: 5, ring: false, anchor: torso, cell: T.star, col: [0.55, 0.5, 0.9], stiff: 0.11, len: 0.24, mat: matD,
+    rest: (c, r, o) => o.set((c / 4 - 0.5) * 0.4 * (1 + r * 0.16), 0.45 - r * 0.24, -0.12 - r * 0.04),
   });
   scene.add(skirt.mesh, hair.mesh, cloak.mesh);
 
   // Joint angles ease toward their targets so a change of state never snaps.
   const J = { legL: 0, legR: 0, kneeL: 0, kneeR: 0, armL: 0, armR: 0, elbL: 0, elbR: 0, lean: 0, spread: 0, twist: 0, drop: 0 };
   const K = { ...J };
-  let yaw = 0.95, phase = 0;
+  let yaw = 0.75, phase = 0;
 
   function update(e, has, dt, t, wind) {
     const sp = Math.abs(e.vx);
@@ -103,10 +101,10 @@ export function makeLisa(scene) {
     const rate = Math.min(1, dt * (e.atkT > 0 ? 40 : 18));
     for (const k in J) J[k] += (K[k] - J[k]) * rate;
 
-    yaw += ((e.dead ? yaw : e.face * 0.95) - yaw) * Math.min(1, dt * 12);
+    yaw += ((e.dead ? yaw : e.face * 0.75) - yaw) * Math.min(1, dt * 12);
     root.position.set(e.x, e.y, 0);
     root.rotation.y = yaw;
-    body.position.y = 0.84 - J.drop;
+    body.position.y = 0.86 - J.drop;
     body.rotation.x = J.lean;
     torso.rotation.y = J.twist;
     head.rotation.x = -J.lean * 0.5;
@@ -128,5 +126,5 @@ export function makeLisa(scene) {
     if (has.cloak) cloak.update(dt, wind);
   }
 
-  return { root, update, reset() { skirt.reset(); hair.reset(); cloak.reset(); yaw = 0.95; } };
+  return { root, update, reset() { skirt.reset(); hair.reset(); cloak.reset(); yaw = 0.75; } };
 }

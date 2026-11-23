@@ -16,7 +16,10 @@ export const DT = 1 / 60, MAXHP = 8, MAXMANA = 8;
 const GRAV = 60, RUN = 7.6, JUMP = 17, JUMP2 = 15, MAXFALL = 28, DASH = 21, EPS = 1e-4;
 const SNAPS = 90; // one every other step, so three seconds
 export const CLOAK_CD = 6, REW_CD = 9;
-const CAMZ = 11.5, VIEW_X = 7.3, VIEW_Y = 4.9; // camera distance and how close its centre may come to the level's edge
+// Camera distance, and from it how close the camera's centre may come to the level's edge.
+// The roof is seen from further back so the whole fight fits.
+let CAMZ = 7, VIEW_X = 5.6, VIEW_Y = 4.4;
+const setCam = (z) => { CAMZ = z; VIEW_X = z * 0.8; VIEW_Y = z * 0.435 + 1.35; };
 const SAVE_KEY = "hex-libris-save-1";
 
 export const G = {
@@ -31,7 +34,7 @@ export const G = {
 
 export function initGame() {
   G.scene = new THREE.Scene();
-  G.cam = new THREE.PerspectiveCamera(36, RW / RH, 1, 90);
+  G.cam = new THREE.PerspectiveCamera(47, RW / RH, 1, 90);
   G.fx = new Particles();
   G.scene.add(G.fx.mesh);
   G.lisaView = makeLisa(G.scene);
@@ -63,6 +66,7 @@ export function loadLevel(i) {
   G.built = buildLevel(G.L);
   G.scene.add(G.built.group);
   const th = G.built.theme;
+  setCam(G.L.map.sky ? 10.5 : 7);
   shared.uAmb.value.setRGB(th.amb[0], th.amb[1], th.amb[2]);
   shared.uFogCol.value.setRGB(th.fog[0], th.fog[1], th.fog[2]);
   shared.uFog.value.set(th.fogD[0], th.fogD[1]);
@@ -616,11 +620,11 @@ export function frame(dt) {
   shared.uFlash.value = G.flash * (0.6 + 0.4 * Math.sin(t * 50));
 
   const fx = Math.max(VIEW_X, Math.min(G.W - VIEW_X, L.x + L.face * 1.4));
-  const fy = Math.max(VIEW_Y, Math.min(G.sky ? 99 : G.H - 3.9, L.y + 1.6));
+  const fy = Math.max(VIEW_Y, Math.min(G.sky ? 99 : G.H - 3.9, L.y + 1.4));
   G.cx += (fx - G.cx) * Math.min(1, dt * 4.5); G.cy += (fy - G.cy) * Math.min(1, dt * 5);
   G.shake = Math.max(0, G.shake - dt);
   const sh = G.shake * 0.35;
-  cam.position.set(G.cx + (Math.random() - 0.5) * sh, G.cy + 1.3 + (Math.random() - 0.5) * sh, CAMZ);
+  cam.position.set(G.cx + (Math.random() - 0.5) * sh, G.cy + 0.5 + (Math.random() - 0.5) * sh, CAMZ);
   cam.lookAt(G.cx, G.cy, 0);
 
   for (let i = 0; i < NL - 1; i++) pickD[i] = 1e9;
@@ -651,7 +655,7 @@ export function frame(dt) {
 
   const P = shared.uLPos.value, C = shared.uLCol.value, R = shared.uLRad.value;
   const lk = L.cloakT > 0 ? 0.25 : 1;
-  P[0].set(L.x, L.y + 1.3, 2.2); C[0].set(0.6 * lk, 0.55 * lk, 0.85 * lk); R[0] = 8;
+  P[0].set(L.x, L.y + 1.3, 2.2); C[0].set(0.75 * lk, 0.68 * lk, 0.8 * lk); R[0] = 5.5;
   for (let i = 0; i < NL - 1; i++) {
     const p = pick[i];
     if (pickD[i] > 1e8) { C[i + 1].set(0, 0, 0); R[i + 1] = 1; continue; }

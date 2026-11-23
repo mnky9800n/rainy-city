@@ -2,7 +2,7 @@
 // as text maps, so every coordinate is a number that can be checked: x runs
 // right, y runs up, one unit is one tile, and the ground floor's top is y = 3.
 
-import { THREE, T, Geo, makeMat, rainTex, LIT, rng } from "./gfx.js";
+import { THREE, T, Geo, makeMat, rainTex, LIT, rng, tileOf, part } from "./gfx.js";
 
 export const EMPTY = 0, WALL = 1, BOOK = 2, ONEWAY = 3, SPIKE = 4;
 export const ZB = -3, ZF = 1; // back wall and front edge of the walkway
@@ -21,18 +21,22 @@ class MapB {
   gate(x, flag) { return this.r(x, 7, 2, this.h - 9, WALL).o("door", x, 3, { w: 2, h: 4, flag }); }
 }
 
+// solid: the cut face of floors and walls. top: what Lisa walks on. under:
+// the underside of anything overhead. back: what the far wall is made of.
 const THEMES = {
-  lobby: { amb: [0.42, 0.38, 0.5], fog: [0.03, 0.02, 0.07], fogD: [13, 36], solid: T.panel, top: T.carpet, back: "books" },
-  hall: { amb: [0.4, 0.38, 0.52], fog: [0.03, 0.02, 0.08], fogD: [13, 36], solid: T.panel, top: T.wood, back: "books" },
-  reading: { amb: [0.36, 0.42, 0.46], fog: [0.02, 0.04, 0.07], fogD: [13, 36], solid: T.panel, top: T.carpet, back: "books" },
-  under: { amb: [0.26, 0.38, 0.31], fog: [0.01, 0.06, 0.04], fogD: [11, 30], solid: T.stone, top: T.stone, back: "crypt" },
-  roof: { amb: [0.42, 0.43, 0.6], fog: [0.08, 0.07, 0.18], fogD: [18, 64], solid: T.roof, top: T.roof, back: null },
+  lobby: { amb: [0.2, 0.18, 0.26], fog: [0.02, 0.015, 0.05], fogD: [11, 34], solid: T.panel, top: T.carpet, under: T.ceiling, back: "books" },
+  hall: { amb: [0.19, 0.18, 0.27], fog: [0.02, 0.015, 0.05], fogD: [11, 34], solid: T.panel, top: T.parquet, under: T.ceiling, back: "books" },
+  reading: { amb: [0.17, 0.2, 0.24], fog: [0.015, 0.025, 0.05], fogD: [11, 34], solid: T.panel, top: T.carpet, under: T.ceiling, back: "books" },
+  under: { amb: [0.13, 0.17, 0.15], fog: [0.01, 0.03, 0.02], fogD: [9, 28], solid: T.stoneBig, top: T.concrete, under: T.stoneBig, back: "crypt" },
+  roof: { amb: [0.26, 0.27, 0.42], fog: [0.07, 0.05, 0.13], fogD: [18, 70], solid: T.roofBig, top: T.roofBig, under: T.roofBig, back: null },
 };
 
 function lobby() {
   const m = new MapB(100, 18).room();
-  m.o("start", 4, 3).o("win", 6, 6).o("lamp", 12, 12).o("win", 44, 7).o("win", 84, 6).o("lamp", 34, 12).o("lamp", 70, 12).o("lamp", 88, 12);
+  m.o("start", 4, 3).o("win", 6, 6).o("lamp", 7, 7).o("win", 44, 7).o("win", 84, 6).o("lamp", 21, 8).o("lamp", 34, 7).o("lamp", 47, 10).o("lamp", 61, 7).o("lamp", 75, 7).o("lamp", 92, 7);
   m.o("hint", 5, 3, { text: "Arrow keys or A and D to run. Space to jump." });
+  m.o("sign", 11, 6, { i: 0, c: 1 }).o("prop", 9, 3, { k: "catalog" }).o("prop", 12, 3, { k: "crt" }).o("prop", 16, 5, { k: "poster" });
+  m.o("sign", 27, 6, { i: 1, c: 2 }).o("sign", 69, 6, { i: 3, c: 0 }).o("sign", 88, 6, { i: 5, c: 0 }).o("prop", 86, 3, { k: "catalog" });
   m.r(16, 3, 3, 1, BOOK).r(19, 3, 3, 2, BOOK);
   m.o("torch", 24, 7).o("banner", 26, 14).o("cultist", 29, 3);
   m.o("hint", 23, 3, { text: "X or J: hit them with the book." });
@@ -49,7 +53,8 @@ function lobby() {
 function hall() {
   const m = new MapB(120, 26).room();
   m.o("start", 4, 3).o("win", 6, 12).o("win", 28, 14).o("win", 50, 14).o("win", 96, 8);
-  m.o("lamp", 12, 14).o("lamp", 46, 16).o("lamp", 60, 16).o("lamp", 82, 10).o("lamp", 104, 12);
+  m.o("lamp", 11, 8).o("lamp", 46, 16).o("lamp", 60, 16).o("lamp", 43, 7).o("lamp", 71, 7).o("lamp", 84, 8).o("lamp", 103, 8).o("lamp", 112, 7);
+  m.o("sign", 9, 6, { i: 2, c: 1 }).o("sign", 55, 6, { i: 4, c: 0 }).o("sign", 97, 6, { i: 6, c: 2 }).o("prop", 79, 3, { k: "catalog" }).o("prop", 44, 5, { k: "poster" });
   m.o("hint", 6, 3, { text: "Hold toward a wall while falling, then jump, to kick off it." });
   m.plat(9, 6, 3).r(14, 3, 4, 5, BOOK).r(22, 3, 4, 5, BOOK).r(30, 3, 4, 7, BOOK).r(38, 3, 5, 5, BOOK);
   m.plat(18, 6, 4).plat(26, 6, 4).plat(34, 6, 4);
@@ -69,7 +74,8 @@ function hall() {
 function reading() {
   const m = new MapB(124, 22).room();
   m.o("start", 4, 3).o("win", 4, 8).o("win", 22, 10).o("win", 72, 8).o("win", 108, 8);
-  m.o("lamp", 9, 12).o("lamp", 30, 14).o("lamp", 42, 14).o("lamp", 58, 11).o("lamp", 82, 14).o("lamp", 112, 13);
+  m.o("lamp", 9, 7).o("lamp", 24, 10).o("lamp", 44, 8).o("lamp", 65, 7).o("lamp", 80, 8).o("lamp", 93, 7).o("lamp", 101, 7).o("lamp", 116, 8);
+  m.o("sign", 13, 6, { i: 0, c: 1 }).o("sign", 57, 6, { i: 7, c: 0 }).o("sign", 99, 6, { i: 5, c: 0 }).o("prop", 69, 3, { k: "crt" });
   m.r(12, 3, 26, 1, SPIKE);
   m.plat(13, 6, 4).plat(20, 7, 4).plat(27, 6, 4).plat(33, 8, 4);
   m.o("imp", 18, 11).o("imp", 30, 12).o("treasure", 34, 8).o("acolyte", 43, 5);
@@ -91,7 +97,8 @@ function reading() {
 function under() {
   const m = new MapB(128, 22).room();
   m.o("start", 4, 3).o("torch", 7, 7).o("torch", 34, 10).o("torch", 48, 7).o("torch", 92, 7).o("torch", 112, 8);
-  m.o("lamp", 24, 13).o("lamp", 64, 12).o("lamp", 100, 13).o("banner", 42, 14).o("banner", 106, 14);
+  m.o("lamp", 25, 11).o("lamp", 60, 7).o("lamp", 96, 7).o("lamp", 120, 7).o("banner", 42, 14).o("banner", 106, 14);
+  m.o("sign", 40, 6, { i: 4, c: 0 }).o("sign", 58, 6, { i: 7, c: 0 }).o("sign", 114, 6, { i: 5, c: 0 });
   m.r(10, 3, 4, 2, WALL).r(14, 3, 6, 4, WALL).r(31, 3, 5, 4, WALL);
   m.plat(22, 8, 3).plat(27, 8, 3).plat(20, 5, 2).plat(29, 5, 2);
   m.o("thing", 23, 3).o("thing", 27, 3).o("treasure", 25, 3).o("imp", 25, 12).o("imp", 17, 12);
@@ -125,7 +132,9 @@ export const TEXT = {
   got_cloak: "The Cloak of Darkness.\n\nIt shrouds the wearer from harm. Fire and claws pass through you while it holds, and the things hunting you lose sight of you.\n\nPress V or I.",
 };
 
-export const DECO = { win: 1, torch: 1, lamp: 1, banner: 1 };
+export const DECO = { win: 1, torch: 1, lamp: 1, banner: 1, sign: 1, prop: 1 };
+const SIGN_COL = [[1, 0.1, 0.06], [1, 0.85, 0.5], [0.3, 1, 0.45]];
+const PROPS = { catalog: [T.catalog, 2, 2.2, 0], crt: [T.crt, 1.5, 1.2, 0.9], poster: [T.poster, 1.1, 1.9, 0] };
 
 const hash = (x, y) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0;
 
@@ -159,28 +168,33 @@ export function buildLevel(L) {
   const hole = new Uint8Array(W * H);
   for (const o of map.objs) if (o.t === "win") for (let j = 0; j < 6; j++) for (let i = 0; i < 4; i++) hole[o.x + i + (o.y + j) * W] = 1;
 
+  // A big photograph is spread over several tiles; a one-cell texture repeats.
+  const at = (cell, x, y) => (cell[2] > 1 ? tileOf(cell, x, y) : cell);
+  const blockHash = (x, y) => hash(x >> 2, y >> 2);
+
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const c = G[x + y * W], g = lit[ch(x)], hs = hash(x, y);
     if (c === WALL || c === BOOK) {
       const inside = solid(x - 1, y) && solid(x + 1, y) && solid(x, y - 1) && solid(x, y + 1);
-      const s = inside ? 0.42 : 0.92, col = [s, s, s];
-      const cell = c === BOOK ? (hs % 9 === 0 ? T.booksEvil : hs & 1 ? T.booksA : T.booksB) : th.solid;
+      const s = inside ? 0.4 : 0.95, col = [s, s, s];
+      const cell = c === BOOK ? at(blockHash(x + 2, y) % 5 === 0 ? T.shelfEvil : T.shelf, x, y - 3) : at(th.solid, x, y);
       g.quad([x, y, ZF], [x + 1, y, ZF], [x + 1, y + 1, ZF], [x, y + 1, ZF], cell, col);
       const up = !solid(x, y + 1), dn = !solid(x, y - 1), lf = !solid(x - 1, y), rt = !solid(x + 1, y);
       for (let z = ZB; z < ZF; z++) {
-        if (up) g.quad([x, y + 1, z + 1], [x + 1, y + 1, z + 1], [x + 1, y + 1, z], [x, y + 1, z], c === BOOK ? T.wood : th.top);
-        if (dn) g.quad([x, y, z], [x + 1, y, z], [x + 1, y, z + 1], [x, y, z + 1], th.solid, [0.7, 0.7, 0.7]);
-        if (lf) g.quad([x, y, z], [x, y, z + 1], [x, y + 1, z + 1], [x, y + 1, z], cell, [0.8, 0.8, 0.8]);
-        if (rt) g.quad([x + 1, y, z + 1], [x + 1, y, z], [x + 1, y + 1, z], [x + 1, y + 1, z + 1], cell, [0.8, 0.8, 0.8]);
+        if (up) g.quad([x, y + 1, z + 1], [x + 1, y + 1, z + 1], [x + 1, y + 1, z], [x, y + 1, z], c === BOOK ? T.wood : at(th.top, x, z - ZB));
+        if (dn) g.quad([x, y, z], [x + 1, y, z], [x + 1, y, z + 1], [x, y, z + 1], at(th.under, x, z - ZB), [0.8, 0.8, 0.8]);
+        if (lf) g.quad([x, y, z], [x, y, z + 1], [x, y + 1, z + 1], [x, y + 1, z], c === BOOK ? T.wood : at(th.solid, z - ZB, y), [0.8, 0.8, 0.8]);
+        if (rt) g.quad([x + 1, y, z + 1], [x + 1, y, z], [x + 1, y + 1, z], [x + 1, y + 1, z + 1], c === BOOK ? T.wood : at(th.solid, z - ZB, y), [0.8, 0.8, 0.8]);
       }
       continue;
     }
     if (th.back && !hole[x + y * W]) {
-      let cell, s;
-      if (th.back === "crypt") { cell = hs % 7 === 0 ? T.booksEvil : hs % 11 === 0 ? T.flesh : T.stone; s = 0.5; }
-      else if (y < 5) { cell = T.panel; s = 0.5; }
-      else if ((x >> 2) % 3 !== 2) { cell = hs % 13 === 0 ? T.booksEvil : hs & 1 ? T.booksA : T.booksB; s = 0.55; }
-      else { cell = T.wall; s = 0.7; }
+      let cell, s = 0.75;
+      const bh = blockHash(x, y);
+      if (th.back === "crypt") cell = bh % 5 === 0 ? tileOf(T.shelfEvil, x, y) : bh % 7 === 1 ? tileOf(T.brickBig, x, y) : hs % 23 === 0 ? T.flesh : tileOf(T.stoneBig, x, y);
+      else if (y < 5) cell = T.panel;
+      else if ((x >> 2) % 3 !== 2) cell = tileOf(blockHash(x, y - 5) % 9 === 0 ? T.shelfEvil : T.shelf, x, y - 5);
+      else { cell = T.wall; s = 0.8; }
       g.quad([x, y, ZB], [x + 1, y, ZB], [x + 1, y + 1, ZB], [x, y + 1, ZB], cell, [s, s, s]);
     }
     if (c === ONEWAY) {
@@ -189,7 +203,7 @@ export function buildLevel(L) {
     } else if (c === SPIKE) {
       for (let k = 0; k < 3; k++) {
         const x0 = x + 0.03 + k * 0.33, z0 = -0.55 + (k & 1) * 0.5;
-        g.box(x0, y, z0, x0 + 0.3, y + 0.8, z0 + 0.5, { taper: 0, col: [0.55, 0.05, 0.07], skip: "d" });
+        g.box(x0, y, z0, x0 + 0.3, y + 0.8, z0 + 0.5, { taper: 0, cell: T.tower, col: [0.9, 0.3, 0.3], skip: "d" });
       }
     }
   }
@@ -197,21 +211,33 @@ export function buildLevel(L) {
   for (const o of map.objs) {
     const g = lit[ch(o.x)], f = glow[ch(o.x)], { x, y } = o;
     if (o.t === "win") {
-      g.quad([x, y, ZB + 0.02], [x + 4, y, ZB + 0.02], [x + 4, y + 6, ZB + 0.02], [x, y + 6, ZB + 0.02], T.window, [0.9, 0.9, 1], 1);
-      rain[ch(x)].quad([x, y, ZB + 0.06], [x + 4, y, ZB + 0.06], [x + 4, y + 6, ZB + 0.06], [x, y + 6, ZB + 0.06], T.white, [0.6, 0.7, 1], 1, [x / 4, x / 4 + 1, y / 4, y / 4 + 1.5]);
-      lights.push({ x: x + 2, y: y + 3, z: -1.5, r: 0.1, g: 0.13, b: 0.3, rad: 8, flick: 0 });
+      g.quad([x, y, ZB + 0.02], [x + 4, y, ZB + 0.02], [x + 4, y + 6, ZB + 0.02], [x, y + 6, ZB + 0.02], T.window, [0.9, 0.9, 1], 0.85);
+      rain[ch(x)].quad([x, y, ZB + 0.06], [x + 4, y, ZB + 0.06], [x + 4, y + 6, ZB + 0.06], [x, y + 6, ZB + 0.06], T.white, [0.5, 0.6, 0.9], 1, [x / 4, x / 4 + 1, y / 4, y / 4 + 1.5]);
+      lights.push({ x: x + 2, y: y + 3, z: -1.5, r: 0.1, g: 0.14, b: 0.34, rad: 8, flick: 0 });
     } else if (o.t === "torch") {
-      g.box(x + 0.4, y - 0.5, ZB, x + 0.6, y + 0.1, ZB + 0.35, { col: [0.12, 0.1, 0.1] });
+      g.box(x + 0.4, y - 0.5, ZB, x + 0.6, y + 0.1, ZB + 0.35, { cell: T.tower, col: [0.4, 0.35, 0.35] });
       f.card(x + 0.5, y, ZB + 0.4, 0.8, 1.2, T.flame, [1, 0.3, 0.16]);
-      lights.push({ x: x + 0.5, y: y + 0.6, z: -1.2, r: 1.05, g: 0.26, b: 0.12, rad: 7.5, flick: 1 });
+      lights.push({ x: x + 0.5, y: y + 0.6, z: -1.2, r: 1.25, g: 0.2, b: 0.1, rad: 8, flick: 1 });
     } else if (o.t === "lamp") {
-      g.box(x + 0.47, y + 0.4, -1.53, x + 0.53, H - 2, -1.47, { col: [0.1, 0.1, 0.1], skip: "td" });
-      g.box(x + 0.22, y - 0.1, -1.78, x + 0.78, y + 0.42, -1.22, { col: [0.8, 1, 0.5], emi: 1 });
-      f.card(x + 0.5, y - 0.6, -1.2, 1.7, 1.7, T.glow, [0.4, 0.5, 0.2]);
-      lights.push({ x: x + 0.5, y, z: -0.6, r: 0.5, g: 0.62, b: 0.24, rad: 8.5, flick: 0 });
+      // A globe on a cord, the sodium colour of the library's own lamps.
+      g.box(x + 0.48, y + 0.4, -1.52, x + 0.52, H - 2, -1.48, { col: [0.05, 0.05, 0.05], skip: "td" });
+      g.tube({ n: 8, y0: y - 0.12, y1: y + 0.16, r0: [0.14, 0.14], r1: [0.3, 0.3], c0: [x + 0.5, -1.5], cell: T.globe, v1: 0.5, emi: 1, cap: "b" });
+      g.tube({ n: 8, y0: y + 0.16, y1: y + 0.44, r0: [0.3, 0.3], r1: [0.14, 0.14], c0: [x + 0.5, -1.5], cell: T.globe, v0: 0.5, emi: 1, cap: "t" });
+      f.card(x + 0.5, y - 0.75, -1.15, 1.9, 1.9, T.glow, [0.5, 0.3, 0.1]);
+      lights.push({ x: x + 0.5, y, z: -0.6, r: 1.0, g: 0.62, b: 0.24, rad: 9, flick: 0 });
     } else if (o.t === "banner") {
-      g.box(x, y - 4, ZB + 0.02, x + 1.6, y, ZB + 0.1, { cell: T.cloth, col: [0.55, 0.04, 0.06], skip: "b" });
+      g.box(x, y - 4, ZB + 0.02, x + 1.6, y, ZB + 0.1, { cell: T.robe, col: [0.9, 0.5, 0.5], skip: "b" });
       g.quad([x + 0.15, y - 2.2, ZB + 0.12], [x + 1.45, y - 2.2, ZB + 0.12], [x + 1.45, y - 0.9, ZB + 0.12], [x + 0.15, y - 0.9, ZB + 0.12], T.sigil, [0.02, 0, 0], 1);
+    } else if (o.t === "sign") {
+      // Neon lettering on the far wall, and the light it throws.
+      const c = SIGN_COL[o.c], z = ZB + 0.12;
+      f.quad([x, y, z], [x + 4, y, z], [x + 4, y + 1, z], [x, y + 1, z], T["sign" + o.i], c, 1);
+      f.card(x + 2, y - 1, z + 0.02, 6, 3, T.glow, [c[0] * 0.3, c[1] * 0.3, c[2] * 0.3]);
+      lights.push({ x: x + 2, y: y + 0.5, z: -1.6, r: c[0] * 0.9, g: c[1] * 0.9, b: c[2] * 0.9, rad: 7.5, flick: o.c === 0 ? 1 : 0 });
+    } else if (o.t === "prop") {
+      const [cell, w, h, up] = PROPS[o.k], z = ZB + 0.5;
+      if (up) g.box(x - 0.1, y, ZB, x + w + 0.1, y + up, z + 0.3, { cell: T.wood, skip: "bd" });
+      g.quad([x, y + up, z], [x + w, y + up, z], [x + w, y + up + h, z], [x, y + up + h, z], cell, [0.85, 0.85, 0.85]);
     }
   }
 
@@ -226,15 +252,17 @@ export function buildLevel(L) {
     // The city behind the roof: dark blocks with lit windows, and the radio
     // tower with its red light.
     const r = rng(9), g = new Geo();
-    for (let b = 0; b < 34; b++) {
-      const bx = -34 + b * 4 + r() * 2, bz = -16 - r() * 16, bw = 3 + (r() * 2 | 0) * 3, bh = 6 + (r() * 6 | 0) * 3, by = -8;
-      for (let j = 0; j < bh; j += 3) for (let i = 0; i < bw; i += 3) {
-        g.quad([bx + i, by + j, bz], [bx + i + 3, by + j, bz], [bx + i + 3, by + j + 3, bz], [bx + i, by + j + 3, bz], T.tower, [0.9, 0.9, 0.9], 1);
-      }
+    // The city behind the roof is one photograph, repeated. Its top row of
+    // pixels is stretched upward so the sky has no edge.
+    const sky = part(T.skyline, 0, 0, 1, 0.03);
+    for (let b = -2; b < 5; b++) {
+      g.quad([b * 26, -4, -24], [b * 26 + 26, -4, -24], [b * 26 + 26, 9, -24], [b * 26, 9, -24], T.skyline, [0.75, 0.75, 0.85], 1);
+      g.quad([b * 26, 9, -24], [b * 26 + 26, 9, -24], [b * 26 + 26, 40, -24], [b * 26, 40, -24], sky, [0.75, 0.75, 0.85], 1);
     }
+    g.quad([-60, -30, -24], [130, -30, -24], [130, -4, -24], [-60, -4, -24], T.white, [0.01, 0.01, 0.02], 1);
     for (let s = 0; s < 7; s++) {
       const w0 = 1.6 - s * 0.2, w1 = 1.6 - (s + 1) * 0.2, y0 = -8 + s * 4.6;
-      g.box(46 - w0 / 2, y0, -20 - w0 / 2, 46 + w0 / 2, y0 + 4.6, -20 + w0 / 2, { taper: w1 / w0, col: s & 1 ? [0.75, 0.75, 0.78] : [0.7, 0.08, 0.08], emi: 0.55, skip: "bd" });
+      g.box(46 - w0 / 2, y0, -20 - w0 / 2, 46 + w0 / 2, y0 + 4.6, -20 + w0 / 2, { taper: w1 / w0, cell: T.tower, col: s & 1 ? [0.75, 0.75, 0.78] : [0.8, 0.12, 0.1], emi: 0.5, skip: "bd" });
     }
     group.add(new THREE.Mesh(g.build(), LIT));
     const bg = new Geo(); bg.card(46, 23.6, -19, 3.4, 3.4, T.glow, [1, 0.1, 0.06]);
