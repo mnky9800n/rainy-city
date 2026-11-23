@@ -4,7 +4,6 @@
 // fields (state s, timer t, facing) drive the pose.
 
 import { THREE, T, Geo, mesh, makeMat, GLOW, LIT, part } from "./gfx.js";
-import { ZB, ZF } from "./world.js";
 
 const RED = [0.5, 0.05, 0.07], DARK = [0.2, 0.02, 0.04], YEL = [1, 0.88, 0.2];
 const eyes = (g, y, z, dx, s, col) => {
@@ -14,7 +13,8 @@ const eyes = (g, y, z, dx, s, col) => {
 const flashOf = (m, e) => m.uniforms.uAdd.value.setScalar(e.hurt > 0 ? 0.55 : 0);
 // White when struck, a red pulse while winding up an attack.
 const warnGlow = (m, e, warn) => { const h = e.hurt > 0 ? 0.55 : 0; m.uniforms.uAdd.value.setRGB(h || (warn ? 0.35 : 0), h, h); };
-const turn = (o, e, dt) => { o.rotation.y += (e.face * 0.7 - o.rotation.y) * Math.min(1, dt * 12); };
+// Eases a model round to its entity's heading by the shorter way.
+const turn = (o, e, dt) => { let d = (e.dir - o.rotation.y) % 6.2832; if (d > 3.1416) d -= 6.2832; else if (d < -3.1416) d += 6.2832; o.rotation.y += d * Math.min(1, dt * 12); };
 
 // Geometry shared by every projectile and pickup of a kind, built on first use.
 const cache = {}, SHARED = new Set();
@@ -25,7 +25,8 @@ export function freeView(v) {
   v.obj.traverse((c) => { if (c.geometry && !SHARED.has(c.geometry)) c.geometry.dispose(); });
   if (v.dispose) v.dispose();
 }
-const glowCard = (key, w, h, cell, col) => new THREE.Mesh(shared(key, (g) => g.card(0, -h / 2, 0, w, h, cell, col)), GLOW);
+// A flat glow. userData.bb asks the game to keep it turned toward the camera.
+const glowCard = (key, w, h, cell, col) => { const m = new THREE.Mesh(shared(key, (g) => g.card(0, -h / 2, 0, w, h, cell, col)), GLOW); m.userData.bb = true; return m; };
 
 function enemy(build) {
   return (e) => {
@@ -65,10 +66,10 @@ export const VIEWS = {
       g.box(-0.015, -1.0, -0.01, 0.015, -0.5, 0.05, { col: [0.85, 0.85, 0.9], emi: 0.5, taper: 1 });
     }, o, 0.27, 1.34, 0.06);
     return (e, t, dt) => {
-      o.position.set(e.x, e.y + (e.s === 0 ? Math.abs(Math.sin(t * 6 + e.id)) * 0.04 : 0), 0);
+      o.position.set(e.x, e.y + (e.s === 0 ? Math.abs(Math.sin(t * 6 + e.id)) * 0.04 : 0), e.z);
       turn(o, e, dt);
       arm.rotation.x = e.s === 1 ? -2.7 + Math.sin(t * 50) * 0.08 : e.s === 2 ? -1.5 : -0.3 + Math.sin(t * 6 + e.id) * 0.2;
-      o.rotation.z = e.s === 9 ? e.face * 0.3 : 0;
+      o.rotation.x = e.s === 9 ? -0.3 : 0;
       flashOf(m, e);
     };
   }),
@@ -85,7 +86,7 @@ export const VIEWS = {
     const arms = [-1, 1].map((s) => mesh(m, (g) => g.tube({ y0: -0.6, y1: 0, r0: [0.1, 0.1], r1: [0.07, 0.07], cell: AP.sleeve, col: [0.5, 0.42, 0.46], cap: "t" }), o, s * 0.25, 1.36, 0.05));
     const orb = glowCard("orb", 1, 1, T.glow, [1, 0.2, 0.1]); orb.position.set(0, 1.5, 0.6); o.add(orb);
     return (e, t, dt) => {
-      o.position.set(e.x, e.y + Math.sin(t * 2 + e.id) * 0.12, 0);
+      o.position.set(e.x, e.y + Math.sin(t * 2 + e.id) * 0.12, e.z);
       turn(o, e, dt);
       const ch = e.s === 1 ? 1 - e.t / 0.6 : 0;
       arms[0].rotation.x = arms[1].rotation.x = -0.2 - ch * 1.6;
@@ -110,7 +111,7 @@ export const VIEWS = {
     const wings = [-1, 1].map((s) => mesh(md, (g) => g.quad([0, 0, 0], [s * 0.75, 0.25, 0], [s * 0.8, 0.7, 0], [0, 0.35, 0], T.wing, [0.75, 0.6, 0.6]), o, s * 0.1, 0.18, -0.1));
     return (e, t, dt) => {
       const shake = e.s === 1 ? Math.sin(t * 60) * 0.06 : 0;
-      o.position.set(e.x + shake, e.y, 0.1);
+      o.position.set(e.x + shake, e.y, e.z);
       turn(o, e, dt);
       const f = Math.sin(t * (e.s === 2 ? 30 : 16) + e.id) * 0.7;
       wings[0].rotation.y = f; wings[1].rotation.y = -f;
@@ -135,13 +136,15 @@ export const VIEWS = {
       }
       return segs;
     });
-    return (e, t) => {
-      o.position.set(e.x, e.y, 0);
+    return (e, t, dt) => {
+      o.position.set(e.x, e.y, e.z);
+      turn(o, e, dt);
       tents.forEach((segs, k) => {
         const lash = k === 1 && e.s === 2, warn = e.s === 1;
         segs.forEach((s, i) => {
-          s.rotation.z = lash ? (i ? 0 : -e.face * 1.45) : (i ? 0.35 : (k - 1) * 0.5) * Math.sin(t * (warn ? 22 : 2.2) + i * 1.3 + k * 2 + e.id);
-          s.rotation.x = lash ? 0 : Math.cos(t * 1.7 + i + k) * 0.25;
+          s.rotation.z = lash ? 0 : (i ? 0.35 : (k - 1) * 0.5) * Math.sin(t * (warn ? 22 : 2.2) + i * 1.3 + k * 2 + e.id);
+          // The lash goes straight out the way the eye is looking.
+          s.rotation.x = lash ? (i ? 0 : 1.45) : Math.cos(t * 1.7 + i + k) * 0.25;
           s.scale.y = lash ? 1.95 : 1;
         });
       });
@@ -162,7 +165,7 @@ export const VIEWS = {
     const legs = [-1, 1].map((s) => mesh(m, (g) => g.tube({ y0: -0.95, y1: 0, r0: [0.2, 0.22], r1: [0.24, 0.24], cell: s < 0 ? BP.legL : BP.legR, back: T.demon, backCol: [0.5, 0.5, 0.5] }), b, s * 0.26, 0.95, 0));
     const arms = [-1, 1].map((s) => mesh(m, (g) => g.tube({ y0: -1.5, y1: 0, r0: [0.2, 0.2], r1: [0.22, 0.22], cell: s < 0 ? BP.armL : BP.armR, back: T.demon, cap: "tb" }), b, s * 0.8, 1.95, 0));
     return (e, t, dt) => {
-      o.position.set(e.x, e.y, 0);
+      o.position.set(e.x, e.y, e.z);
       turn(o, e, dt);
       const walk = e.s === 0 && Math.abs(e.vx) > 0.1 ? Math.sin(t * 7) : 0;
       legs[0].rotation.x = walk * 0.6; legs[1].rotation.x = -walk * 0.6;
@@ -197,7 +200,7 @@ export const VIEWS = {
     });
     return (e, t, dt) => {
       const die = e.s === 8;
-      o.position.set(e.x + (die ? Math.sin(t * 70) * 0.15 : 0), e.y + Math.sin(t * 1.8) * 0.2, 0);
+      o.position.set(e.x + (die ? Math.sin(t * 70) * 0.15 : 0), e.y + Math.sin(t * 1.8) * 0.2, e.z);
       turn(o, e, dt);
       const f = Math.sin(t * (e.s === 4 ? 14 : 4)) * 0.35;
       wings[0].rotation.y = 0.3 + f; wings[1].rotation.y = -0.3 - f;
@@ -214,31 +217,32 @@ export const VIEWS = {
 
   missile: () => {
     const o = new THREE.Group();
-    o.add(glowCard("ray", 2.2, 0.42, T.glow, [0.75, 0.25, 1]), glowCard("rayCore", 1.1, 0.2, T.glow, [0.9, 1, 0.5]));
-    return { obj: o, update: (e) => o.position.set(e.x - Math.sign(e.vx) * 0.5, e.y + 0.15, 0.3) };
+    o.add(glowCard("ray", 1.5, 1.5, T.glow, [0.75, 0.25, 1]), glowCard("rayCore", 0.6, 0.6, T.glow, [0.9, 1, 0.5]));
+    return { obj: o, update: (e) => o.position.set(e.x, e.y + 0.25, e.z) };
   },
   bolt: () => {
     const o = new THREE.Group();
     o.add(glowCard("bolt", 1.0, 1.0, T.glow, [1, 0.16, 0.08]), glowCard("boltCore", 0.4, 0.4, T.glow, [1, 0.8, 0.5]));
-    return { obj: o, update: (e, t) => { o.position.set(e.x, e.y + 0.2, 0.3); o.scale.setScalar(0.85 + Math.sin(t * 40 + e.id) * 0.15); } };
+    return { obj: o, update: (e, t) => { o.position.set(e.x, e.y + 0.2, e.z); o.scale.setScalar(0.85 + Math.sin(t * 40 + e.id) * 0.15); } };
   },
   shock: () => {
     const o = glowCard("shock", 1.1, 1.5, T.flame, [1, 0.25, 0.1]);
-    return { obj: o, update: (e, t) => { o.position.set(e.x, e.y + 0.7 + Math.sin(t * 50) * 0.05, 0.3); } };
+    return { obj: o, update: (e, t) => { o.position.set(e.x, e.y + 0.7 + Math.sin(t * 50) * 0.05, e.z); } };
   },
   pillar: () => {
     const o = glowCard("pillar", 1, 1, T.flame, [1, 0.3, 0.1]);
     return { obj: o, update: (e, t) => {
       const on = e.s === 1;
       o.scale.set(on ? 2.1 + Math.sin(t * 60) * 0.3 : 0.18, on ? 10 : 9, 1);
-      o.position.set(e.x, e.y + (on ? 5 : 4.5), 0.2);
+      o.position.set(e.x, e.y + (on ? 5 : 4.5), e.z);
       o.visible = on || ((t * 16) | 0) % 2 === 0;
     } };
   },
   flame: (e) => {
     const o = new THREE.Group();
-    for (let i = 0; i < e.h; i++) { const c = glowCard("fl" + (i & 1), 1.5, 1.7, T.flame, i & 1 ? [1, 0.3, 0.08] : [1, 0.15, 0.1]); c.position.set(0, i + 0.8, 0.2 - i * 0.01); o.add(c); }
-    o.position.set(e.x, e.y, 0);
+    // A curtain: a column of flame cards every unit and a half across the hall.
+    for (let z = 0.6; z < e.d; z += 1.5) for (let i = 0; i < e.h; i++) { const c = glowCard("fl" + (i & 1), 1.6, 1.7, T.flame, i & 1 ? [1, 0.3, 0.08] : [1, 0.15, 0.1]); c.position.set(0, i + 0.8, z); o.add(c); }
+    o.position.set(e.x, e.y, e.z);
     return { obj: o, update: (e, t) => { for (let i = 0; i < o.children.length; i++) { const c = o.children[i]; c.scale.set(0.85 + Math.sin(t * 19 + i * 2 + e.id) * 0.2, 1 + Math.sin(t * 13 + i) * 0.15, 1); } } };
   },
 
@@ -247,11 +251,11 @@ export const VIEWS = {
   drink: (e) => {
     const o = new THREE.Group();
     const can = new THREE.Mesh(shared("can", (g) => g.tube({ n: 8, y0: 0, y1: 0.52, r0: [0.14, 0.14], cell: T.can, cap: "tb", emi: 0.25 })), LIT);
-    const halo = glowCard("canHalo", 1.3, 1.3, T.glow, [0.35, 0.45, 0.5]); halo.position.set(0, 0.3, -0.3);
+    const halo = glowCard("canHalo", 1.3, 1.3, T.glow, [0.35, 0.45, 0.5]); halo.position.set(0, 0.3, 0);
     o.add(can, halo); const c = cage(o);
     return { obj: o, update: (e, t, dt, G) => {
       const locked = e.lock !== "" && !G.flags.has(e.lock);
-      o.position.set(e.x, e.y + 0.25 + (locked ? 0 : Math.sin(t * 3 + e.id) * 0.1), 0);
+      o.position.set(e.x, e.y + 0.25 + (locked ? 0 : Math.sin(t * 3 + e.id) * 0.1), e.z);
       can.rotation.y = t * 1.5; c.visible = locked; halo.visible = !locked;
     } };
   },
@@ -261,7 +265,7 @@ export const VIEWS = {
     o.add(b); const c = cage(o);
     return { obj: o, update: (e, t, dt, G) => {
       const locked = e.lock !== "" && !G.flags.has(e.lock);
-      o.position.set(e.x, e.y + 0.3 + (locked ? 0 : Math.sin(t * 3 + e.id) * 0.1), 0);
+      o.position.set(e.x, e.y + 0.3 + (locked ? 0 : Math.sin(t * 3 + e.id) * 0.1), e.z);
       b.rotation.y = t * 2.5 + e.id; c.visible = locked;
     } };
   },
@@ -275,11 +279,11 @@ export const VIEWS = {
       else g.box(-0.34, 0, -0.1, 0.34, 0.85, 0.1, { cell: T.star, col: [0.7, 0.6, 1], taper: 0.55, emi: 0.35 });
     }, spin);
     spin.position.y = 1.15; o.add(spin);
-    const halo = glowCard("itemHalo", 2.6, 2.6, T.glow, [0.55, 0.75, 0.16]); halo.position.set(0, 1.5, -0.4); o.add(halo);
-    o.position.set(e.x, e.y, -0.3);
+    const halo = glowCard("itemHalo", 2.6, 2.6, T.glow, [0.55, 0.75, 0.16]); halo.position.set(0, 1.5, 0); o.add(halo);
+    o.position.set(e.x, e.y, e.z);
     return { obj: o, update: (e, t, dt, G) => {
       o.visible = e.lock === "" || G.flags.has(e.lock);
-      spin.rotation.y = Math.sin(t * 1.4) * 0.9; spin.position.y = 1.15 + Math.sin(t * 2.2) * 0.08;
+      spin.rotation.y = t * 1.2; spin.position.y = 1.15 + Math.sin(t * 2.2) * 0.08;
       halo.scale.setScalar(1 + Math.sin(t * 3) * 0.12);
     }, dispose() { m.dispose(); } };
   },
@@ -288,25 +292,27 @@ export const VIEWS = {
       g.box(-0.05, 0, -0.05, 0.05, 0.9, 0.05, { cell: T.wood });
       g.quad([-0.3, 0.75, 0.1], [0.3, 0.75, 0.1], [0.3, 1.45, -0.05], [-0.3, 1.45, -0.05], T.paper, [1, 1, 1], 0.7);
     }), LIT);
-    o.position.set(e.x, e.y, -0.6);
+    o.position.set(e.x, e.y, e.z); o.rotation.y = -Math.PI / 2;
     return { obj: o, update() {} };
   },
   puzzle: (e) => {
     const o = new THREE.Group(), m = makeMat({ unlit: true });
     mesh(LIT, (g) => { g.box(-0.5, 0, -0.45, 0.5, 0.2, 0.45, { cell: T.altar }); g.box(-0.35, 0.2, -0.3, 0.35, 1.0, 0.3, { cell: T.altar, taper: 0.8 }); }, o);
     const s = mesh(m, (g) => g.quad([-0.55, 0, 0], [0.55, 0, 0], [0.55, 1.1, 0], [-0.55, 1.1, 0], T.sigil, [1, 1, 1], 1), o, 0, 1.25, 0);
-    const halo = glowCard("pzHalo", 2.2, 2.2, T.glow, [0.5, 0.5, 0.5]); halo.material = m; halo.position.set(0, 1.8, -0.2); o.add(halo);
-    o.position.set(e.x, e.y, -0.8);
+    const halo = glowCard("pzHalo", 2.2, 2.2, T.glow, [0.5, 0.5, 0.5]); halo.material = m; halo.position.set(0, 1.8, 0); o.add(halo);
+    o.position.set(e.x, e.y, e.z); o.rotation.y = -Math.PI / 2;
     return { obj: o, update: (e, t, dt, G) => {
       const done = G.flags.has(e.pid);
       m.uniforms.uTint.value.setRGB(done ? 0.55 : 1, done ? 1 : 0.1, done ? 0.2 : 0.06);
       s.rotation.y = done ? 0 : t * 1.6; s.position.y = 1.25 + Math.sin(t * 2) * 0.08;
     }, dispose() { m.dispose(); } };
   },
+  // The hex across a doorway: a sheet of sigils on each face of the gap.
   door: (e) => {
     const m = makeMat({ unlit: true }), g = new Geo();
-    for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) {
-      for (const z of [ZF + 0.02, 0, ZB + 1]) g.quad([e.x + i, e.y + j, z], [e.x + i + 1, e.y + j, z], [e.x + i + 1, e.y + j + 1, z], [e.x + i, e.y + j + 1, z], T.hex, [1, 1, 1], 1);
+    for (let j = 0; j < e.h; j++) for (let k = 0; k < e.d; k++) {
+      const y = e.y + j, z = e.z + k;
+      for (const x of [e.x - 0.02, e.x + e.w / 2, e.x + e.w + 0.02]) g.quad([x, y, z], [x, y, z + 1], [x, y + 1, z + 1], [x, y + 1, z], T.hex, [1, 1, 1], 1);
     }
     const o = new THREE.Mesh(g.build(), m);
     return { obj: o, update: (e, t, dt, G) => {
@@ -318,7 +324,7 @@ export const VIEWS = {
     const o = new THREE.Group(), m = makeMat({ unlit: true });
     mesh(LIT, (g) => g.box(-0.45, 0, -0.3, 0.45, 1, 0.3, { cell: T.altar }), o);
     mesh(m, (g) => g.quad([-0.4, 0.1, 0.32], [0.4, 0.1, 0.32], [0.4, 0.9, 0.32], [-0.4, 0.9, 0.32], T.sigil, [1, 1, 1], 1), o);
-    o.position.set(e.x, e.y, 0);
+    o.position.set(e.x, e.y, e.z); o.rotation.y = -Math.PI / 2;
     return { obj: o, update: (e, t, dt, G) => {
       const on = G.flags.has(e.flag), p = 0.75 + Math.sin(t * 6) * 0.25;
       m.uniforms.uTint.value.setRGB(on ? 0.5 : p, on ? 1 : p * 0.1, on ? 0.2 : p * 0.06);
@@ -330,16 +336,17 @@ export const VIEWS = {
       g.box(-0.95, 0, 0, -0.75, 2.8, 0.3, { cell: T.wood }); g.box(0.75, 0, 0, 0.95, 2.8, 0.3, { cell: T.wood }); g.box(-0.95, 2.8, 0, 0.95, 3.0, 0.3, { cell: T.wood });
       g.quad([-0.75, 0, 0.05], [0.75, 0, 0.05], [0.75, 2.8, 0.05], [-0.75, 2.8, 0.05], T.white, [0.01, 0.01, 0.03], 1);
     }, o);
-    const gl = glowCard("exitGlow", 1.5, 2.8, T.hex, [0.3, 0.6, 0.12]); gl.position.set(0, 1.4, 0.12); o.add(gl);
-    o.position.set(e.x, e.y, ZB + 0.05);
+    const gl = glowCard("exitGlow", 1.5, 2.8, T.hex, [0.3, 0.6, 0.12]); gl.userData.bb = false; gl.position.set(0, 1.4, 0.12); o.add(gl);
+    // Set into the far end wall, facing back down the hall.
+    o.position.set(e.x + 0.65, e.y, e.z); o.rotation.y = -Math.PI / 2;
     return { obj: o, update: (e, t) => { gl.scale.y = 0.94 + Math.sin(t * 3) * 0.05; } };
   },
   check: (e) => {
     const o = new THREE.Group();
     mesh(LIT, (g) => { g.box(-0.2, 0, -0.2, 0.2, 0.08, 0.2, { col: [0.5, 0.4, 0.15] }); g.box(-0.035, 0.08, -0.035, 0.035, 1.25, 0.035, { col: [0.5, 0.4, 0.15] }); }, o);
     const shade = mesh(makeMat(), (g) => g.box(-0.3, 1.2, -0.2, 0.3, 1.5, 0.2, { taper: 0.6, col: [0.2, 0.75, 0.35], emi: 1 }), o);
-    const halo = glowCard("ckHalo", 2.4, 2.4, T.glow, [0.3, 0.6, 0.25]); halo.position.set(0, 1.3, 0.1); o.add(halo);
-    o.position.set(e.x, e.y, -0.9);
+    const halo = glowCard("ckHalo", 2.4, 2.4, T.glow, [0.3, 0.6, 0.25]); halo.position.set(0, 1.3, 0); o.add(halo);
+    o.position.set(e.x, e.y, e.z);
     return { obj: o, update: (e, t, dt, G) => {
       const on = G.cp === e.id; halo.visible = on;
       shade.material.uniforms.uTint.value.setScalar(on ? 1 : 0.3);

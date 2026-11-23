@@ -21,17 +21,18 @@ let state = "title", storyAt = 0, renderer = null, acc = 0, last = 0;
 // ---------------------------------------------------------------- input
 
 const KEY = {
-  ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowDown: "down", KeyS: "down",
+  ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down",
   Space: "jump", KeyZ: "jump", KeyX: "atk", KeyJ: "atk", KeyC: "cast", KeyK: "cast",
   ShiftLeft: "dash", ShiftRight: "dash", KeyL: "dash", KeyV: "cloak", KeyI: "cloak", KeyR: "rew", KeyU: "rew",
-  KeyE: "use", ArrowUp: "use", KeyW: "use", Enter: "use",
+  KeyF: "use", Enter: "use", KeyQ: "camL", KeyE: "camR",
 };
-const HELD = { left: 1, right: 1, down: 1, jump: 1 };
-const I = { left: false, right: false, down: false, jump: false, jumpP: false, atkP: false, castP: false, dashP: false, cloakP: false, rewP: false, useP: false };
+const HELD = { left: 1, right: 1, up: 1, down: 1, jump: 1, camL: 1, camR: 1 };
+// mx and mz are the stick the game reads: right and forward, as the camera sees them.
+const I = { left: false, right: false, up: false, down: false, camL: false, camR: false, mx: 0, mz: 0, jump: false, jumpP: false, atkP: false, castP: false, dashP: false, cloakP: false, rewP: false, useP: false };
 function press(k) { if (HELD[k]) I[k] = true; if (k + "P" in I) I[k + "P"] = true; }
 function release(k) { if (HELD[k]) I[k] = false; }
 function clearEdges() { I.jumpP = I.atkP = I.castP = I.dashP = I.cloakP = I.rewP = I.useP = false; }
-function clearAll() { I.left = I.right = I.down = I.jump = false; clearEdges(); }
+function clearAll() { I.left = I.right = I.up = I.down = I.camL = I.camR = I.jump = false; clearEdges(); }
 
 function show(id, on) { $(id).hidden = !on; }
 function setState(s) {
@@ -65,7 +66,7 @@ addEventListener("keydown", (ev) => {
     else if (KEY[c]) press(KEY[c]);
   } else if (state === "title") { if (c === "Enter" || c === "Space") begin(false); else if (c === "KeyN") begin(true); }
   else if (state === "story") { if (c === "Enter" || c === "Space") storyNext(); }
-  else if (state === "dialog") { if (c === "Enter" || c === "Space" || c === "KeyE" || c === "Escape" || c === "KeyX") setState("play"); }
+  else if (state === "dialog") { if (c === "Enter" || c === "Space" || c === "KeyF" || c === "Escape" || c === "KeyX") setState("play"); }
   else if (state === "puzzle") puzzleKey(c);
   else if (state === "pause") { if (c === "Escape" || c === "KeyP" || c === "Enter") setState("play"); }
   else if (state === "end") { if (c === "Enter") toTitle(); }
@@ -93,9 +94,18 @@ for (const b of document.querySelectorAll("#touch b")) {
 
 function fit() {
   const s = Math.min(innerWidth / RW, innerHeight / RH);
-  stage.style.fontSize = (s >= 2 ? Math.floor(s) : s) * 10 + "px"; // the stage is 48em wide and the picture is 480
+  stage.style.fontSize = (s >= 2 ? Math.floor(s) : s) * 8 + "px";
 }
 addEventListener("resize", fit);
+
+// Dragging across the picture turns the camera, with a mouse or a finger.
+let dragId = -1, dragX = 0;
+stage.addEventListener("pointerdown", (ev) => { if (state === "play" && ev.target.id === "gl") { dragId = ev.pointerId; dragX = ev.clientX; } });
+addEventListener("pointermove", (ev) => {
+  if (ev.pointerId !== dragId || state !== "play") return;
+  G.cyaw -= (ev.clientX - dragX) / stage.clientWidth * 4.5; G.camHold = 2; dragX = ev.clientX;
+});
+for (const up of ["pointerup", "pointercancel"]) addEventListener(up, (ev) => { if (ev.pointerId === dragId) dragId = -1; });
 
 // ---------------------------------------------------------------- game hooks
 
@@ -143,7 +153,7 @@ function drawHud() {
   }
   if (G.treasure !== hud.tr) { hud.tr = G.treasure; $("tr").textContent = G.treasure ? "❖ " + G.treasure : ""; }
   if (G.hint !== hud.hint) $("hint").textContent = hud.hint = G.hint;
-  const pr = G.prompt ? "E: " + G.prompt : "";
+  const pr = G.prompt ? "F: " + G.prompt : "";
   if (pr !== hud.prompt) $("prompt").textContent = hud.prompt = pr;
   const b = G.boss && !G.boss.dead ? Math.ceil(G.boss.hp / 70 * 100) : -1;
   if (b !== hud.boss) { hud.boss = b; $("boss").hidden = b < 0; $("boss").firstElementChild.style.width = Math.max(0, b) + "%"; }
@@ -160,6 +170,8 @@ function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (state === "title" || state === "story" || !G.lisa) return;
   if (state === "play") {
+    I.mx = (I.right ? 1 : 0) - (I.left ? 1 : 0); I.mz = (I.up ? 1 : 0) - (I.down ? 1 : 0);
+    if (I.camL || I.camR) { G.cyaw += ((I.camL ? 1 : 0) - (I.camR ? 1 : 0)) * 2.4 * dt; G.camHold = 1.5; }
     acc += dt;
     let n = 0;
     while (acc >= DT && n < 5 && state === "play") { tick(I); clearEdges(); acc -= DT; n++; }

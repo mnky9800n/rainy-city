@@ -90,7 +90,7 @@ a { color: var(--magic); }
 </head>
 <body>
 <div id="stage">
-  <canvas id="gl" width="480" height="270"></canvas>
+  <canvas id="gl" width="384" height="216"></canvas>
   <canvas id="pz" width="384" height="216" hidden></canvas>
   <div id="rew"></div>
 
@@ -110,9 +110,10 @@ a { color: var(--magic); }
   <div id="dialog" hidden><p></p><span>Enter</span></div>
 
   <div id="touch" hidden>
-    <b data-k="left" style="left:1em;bottom:1.5em">&#9664;</b>
-    <b data-k="right" style="left:7.2em;bottom:1.5em">&#9654;</b>
-    <b data-k="down" class="small" style="left:4.8em;bottom:7.4em">&#9660;</b>
+    <b data-k="up" class="small" style="left:5.2em;bottom:8.8em">&#9650;</b>
+    <b data-k="left" class="small" style="left:0.8em;bottom:4.7em">&#9664;</b>
+    <b data-k="right" class="small" style="left:9.6em;bottom:4.7em">&#9654;</b>
+    <b data-k="down" class="small" style="left:5.2em;bottom:0.6em">&#9660;</b>
     <b data-k="jump" style="right:1em;bottom:1.5em">JUMP</b>
     <b data-k="atk" style="right:7.2em;bottom:1.5em">HIT</b>
     <b data-k="dash" class="small" style="right:1em;bottom:7.6em">DASH</b>
@@ -136,15 +137,15 @@ a { color: var(--magic); }
   <div id="pause" class="screen" hidden>
     <div class="sub">PAUSED</div>
     <div class="keys">
-      <b>Arrows / A D</b><span>run</span>
+      <b>Arrows / WASD</b><span>run</span>
+      <b>Q E / drag</b><span>turn the camera</span>
       <b>Space / Z</b><span>jump, and again in the air; off walls too</span>
-      <b>Down + jump</b><span>drop through a shelf</span>
       <b>X / J</b><span>swing the book (three in a row hits harder)</span>
       <b>Shift / L</b><span>dash, and nothing can hit you while you do</span>
       <b>C / K</b><span>magic missile, once you have the book</span>
       <b>R / U</b><span>turn back three seconds, once you have the charm</span>
       <b>V / I</b><span>the cloak of darkness, once you have it</span>
-      <b>E / Up</b><span>read, examine, go through a door</span>
+      <b>F / Enter</b><span>read, examine, go through a door</span>
     </div>
     <div><button id="b-resume">Back to it</button><button id="b-quit">Title screen</button></div>
   </div>

@@ -1,10 +1,11 @@
 // The game itself: Lisa, everything that wants her dead, and the three
 // seconds she can take back.
 //
-// The simulation runs at a fixed 60 steps a second. Every entity is a flat
-// object of numbers, strings and booleans, with its model kept elsewhere.
-// That is what makes turning back time cheap: a snapshot is a shallow copy of
-// each nearby entity, and a rewind copies them back.
+// The simulation runs at a fixed 60 steps a second in three dimensions: x
+// down the hall, y up, z across it. Every entity is a flat object of numbers,
+// strings and booleans, with its model kept elsewhere. That is what makes
+// turning back time cheap: a snapshot is a shallow copy of each nearby
+// entity, and a rewind copies them back.
 
 import { THREE, RW, RH, shared, Particles } from "./gfx.js";
 import { LEVELS, TEXT, DECO, buildLevel, decoMats, WALL, BOOK, ONEWAY, SPIKE } from "./world.js";
@@ -13,28 +14,29 @@ import { VIEWS, freeView } from "./actors.js";
 import { sfx } from "./audio.js";
 
 export const DT = 1 / 60, MAXHP = 8, MAXMANA = 8;
-const GRAV = 60, RUN = 7.6, JUMP = 17, JUMP2 = 15, MAXFALL = 28, DASH = 21, EPS = 1e-4;
+const GRAV = 60, RUN = 7.6, JUMP = 17, JUMP2 = 15, MAXFALL = 28, DASH = 21, EPS = 1e-4, PI = Math.PI;
 const SNAPS = 90; // one every other step, so three seconds
 export const CLOAK_CD = 6, REW_CD = 9;
-// Camera distance, and from it how close the camera's centre may come to the level's edge.
-// The roof is seen from further back so the whole fight fits.
-let CAMZ = 7, VIEW_X = 5.6, VIEW_Y = 4.4;
-const setCam = (z) => { CAMZ = z; VIEW_X = z * 0.8; VIEW_Y = z * 0.435 + 1.35; };
 const SAVE_KEY = "hex-libris-save-1";
 
 export const G = {
-  li: 0, L: null, W: 0, H: 0, grid: null, dyn: new Map(), ents: [], views: new Map(), lisa: null,
+  li: 0, L: null, W: 0, H: 0, D: 0, grid: null, dyn: new Map(), ents: [], views: new Map(), lisa: null,
   tick: 0, time: 0, nid: 0, flags: new Set(), has: { book: false, charm: false, cloak: false }, treasure: 0,
-  cp: 0, cpx: 0, cpy: 0, snaps: [], rew: 0, shake: 0, flash: 0, bolt: 6, prompt: null, promptE: null, hint: "",
-  boss: null, god: false, cx: 0, cy: 0, sky: false, built: null, scene: null, cam: null, fx: null, lisaView: null,
+  cp: 0, cpx: 0, cpy: 0, cpz: 0, snaps: [], rew: 0, shake: 0, flash: 0, bolt: 6, prompt: null, promptE: null, hint: "",
+  boss: null, god: false, sky: false, built: null, scene: null, cam: null, fx: null, lisaView: null,
+  // The camera: which way it looks, and how long ago the player turned it by hand.
+  cyaw: PI / 2, camHold: 0, camFresh: true,
   ui: { dialog() {}, puzzle() {}, toast() {}, ending() {}, level() {} },
 };
+
+// An angle brought back into -PI..PI. A heading d points along (sin d, cos d) in x and z.
+export const wrap = (a) => { a = (a + PI) % (2 * PI); return (a < 0 ? a + 2 * PI : a) - PI; };
 
 // ---------------------------------------------------------------- setup
 
 export function initGame() {
   G.scene = new THREE.Scene();
-  G.cam = new THREE.PerspectiveCamera(47, RW / RH, 1, 90);
+  G.cam = new THREE.PerspectiveCamera(62, RW / RH, 0.25, 140);
   G.fx = new Particles();
   G.scene.add(G.fx.mesh);
   G.lisaView = makeLisa(G.scene);
@@ -62,17 +64,16 @@ export function loadLevel(i) {
   }
   G.li = i; G.L = LEVELS[i]();
   const m = G.L.map;
-  G.W = m.w; G.H = m.h; G.grid = m.g; G.sky = !!m.sky;
+  G.W = m.w; G.H = m.h; G.D = m.d; G.grid = m.g; G.sky = !!m.sky;
   G.built = buildLevel(G.L);
   G.scene.add(G.built.group);
   const th = G.built.theme;
-  setCam(G.L.map.sky ? 10.5 : 7);
   shared.uAmb.value.setRGB(th.amb[0], th.amb[1], th.amb[2]);
   shared.uFogCol.value.setRGB(th.fog[0], th.fog[1], th.fog[2]);
   shared.uFog.value.set(th.fogD[0], th.fogD[1]);
   G.scene.background = shared.uFogCol.value;
   const st = m.objs.find((o) => o.t === "start");
-  G.cp = 0; G.cpx = st.x + 0.5; G.cpy = st.y;
+  G.cp = 0; G.cpx = st.x + 0.5; G.cpy = st.y; G.cpz = st.z;
   resetEnts();
   save();
   G.ui.level(G.L.name, i);
@@ -85,30 +86,32 @@ const DEF = {
   drink: { w: 0.7, h: 0.9 }, treasure: { w: 0.7, h: 0.9 }, item: { w: 1, h: 2 }, note: { w: 1, h: 1.4 },
   puzzle: { w: 1.2, h: 1.6 }, check: { w: 0.9, h: 1.6 }, exit: { w: 1.6, h: 2.8 }, sw: { w: 0.9, h: 1 },
   door: {}, flame: { w: 1 }, hint: { w: 7, h: 5 },
-  missile: { w: 0.8, h: 0.3 }, bolt: { w: 0.4, h: 0.4 }, shock: { w: 0.8, h: 0.8 }, pillar: { w: 1.3, h: 10 },
+  missile: { w: 0.7, h: 0.5 }, bolt: { w: 0.45, h: 0.45 }, shock: { w: 0.8, h: 0.8 }, pillar: { w: 1.4, h: 10 },
 };
 
 function spawn(o) {
-  const d = DEF[o.t];
+  const d = DEF[o.t], z = o.z === undefined ? G.D / 2 : o.z;
   const e = {
-    id: ++G.nid, type: o.t, x: o.x + 0.5, y: o.y, w: d.w || 1, h: d.h || 1, vx: 0, vy: 0, face: -1,
+    id: ++G.nid, type: o.t, x: o.x + 0.5, y: o.y, z, w: d.w || 1, h: d.h || 1, d: 0, vx: 0, vy: 0, vz: 0, dir: -PI / 2,
     hp: d.hp || 0, dmg: d.dmg || 0, enemy: !!d.enemy, heavy: !!d.heavy, s: 0, t: 0, c: 0, n: 0, hurt: 0,
-    dead: false, deadTick: 0, born: G.tick, onGround: false, hitWall: 0, hitCeil: false, drop: 0,
-    hx: o.x + 0.5, hy: o.y, tx: o.x + 0.5, ty: o.y, swing: -1,
+    dead: false, deadTick: 0, born: G.tick, onGround: false, hitX: 0, hitZ: 0, hitCeil: false,
+    hx: o.x + 0.5, hy: o.y, hz: z, tx: o.x + 0.5, ty: o.y, tz: z, swing: -1,
     lock: o.lock || "", flag: o.flag || "", pid: o.id || "", text: o.text || "", need: o.need || "",
     to: o.to === undefined ? -1 : o.to, tid: "",
   };
   if (o.t === "door") {
-    e.x = o.x; e.w = o.w; e.h = o.h;
-    for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) G.dyn.set(o.x + i + (o.y + j) * G.W, e);
-  } else if (o.t === "flame") { e.h = o.h; e.c = -1; }
+    // The hex fills the doorway: x is its near face, z its first row, d how many rows.
+    e.x = o.x; e.w = o.w; e.h = o.h; e.z = o.z0; e.d = o.z1 - o.z0;
+    for (let j = 0; j < o.h; j++) for (let k = o.z0; k < o.z1; k++) for (let i = 0; i < o.w; i++) G.dyn.set(vi(o.x + i, o.y + j, k), e);
+  } else if (o.t === "flame") { e.h = o.h; e.c = -1; e.z = 0; e.d = G.D; }
+  else if (o.t === "exit") { e.x = G.W - 2.7; e.z = G.D / 2; }
   G.ents.push(e);
   return e;
 }
 
-function proj(type, x, y, vx, vy, life) {
-  const e = spawn({ t: type, x: x - 0.5, y });
-  e.vx = vx; e.vy = vy; e.t = life;
+function proj(type, x, y, z, vx, vy, vz, life) {
+  const e = spawn({ t: type, x: x - 0.5, y, z });
+  e.vx = vx; e.vy = vy; e.vz = vz; e.t = life;
   return e;
 }
 
@@ -123,10 +126,10 @@ export function resetEnts() {
   clearViews();
   G.ents.length = 0; G.dyn.clear(); G.snaps.length = 0; G.rew = 0; G.boss = null; G.fx.clear();
   const L = G.lisa = {
-    id: ++G.nid, type: "lisa", x: G.cpx, y: G.cpy, w: 0.6, h: 1.7, vx: 0, vy: 0, face: 1, hp: MAXHP, mana: MAXMANA,
-    onGround: false, hitWall: 0, hitCeil: false, drop: 0, dead: false, deadT: 0, born: 0, deadTick: 0,
+    id: ++G.nid, type: "lisa", x: G.cpx, y: G.cpy, z: G.cpz, w: 0.6, h: 1.7, vx: 0, vy: 0, vz: 0, dir: PI / 2, hp: MAXHP, mana: MAXMANA,
+    onGround: false, hitX: 0, hitZ: 0, hitCeil: false, dead: false, deadT: 0, born: 0, deadTick: 0,
     inv: 0, dodge: 0, stun: 0, lockT: 0, atkT: 0, castT: 0, castCd: 0, dashT: 0, dashCd: 0, cloakT: 0, cloakCd: 0, rewCd: 0,
-    jbuf: 0, coy: 0, air: 1, cut: false, wall: 0, wallCoy: 0, wallDir: 0, swing: 0, combo: 0, comboT: 0,
+    jbuf: 0, coy: 0, air: 1, cut: false, wall: 0, wallCoy: 0, wnx: 0, wnz: 0, swing: 0, combo: 0, comboT: 0,
   };
   G.ents.push(L);
   G.L.map.objs.forEach((o, i) => {
@@ -136,84 +139,103 @@ export function resetEnts() {
     if (o.t === "item" && G.has[o.id]) return;
     const e = spawn(o);
     e.tid = tid;
-    if (o.t === "boss") { G.boss = e; e.tx = e.x; e.ty = e.y; e.t = 2.5; }
+    if (o.t === "boss") { G.boss = e; e.t = 2.5; }
     if (o.t === "check" && Math.abs(e.x - G.cpx) < 0.1) G.cp = e.id;
   });
-  G.cx = Math.max(VIEW_X, Math.min(G.W - VIEW_X, L.x)); G.cy = Math.max(L.y + 1.6, VIEW_Y);
+  G.cyaw = PI / 2; G.camHold = 0; G.camFresh = true;
   G.lisaView.reset();
 }
 
-// ---------------------------------------------------------------- tiles
+// ---------------------------------------------------------------- blocks
 
-const tile = (x, y) => (x < 0 || x >= G.W || y < 0 || y >= G.H ? 0 : G.grid[x + y * G.W]);
-function solidT(x, y) {
-  if (x < 0 || x >= G.W || y < 0) return true;
+const vi = (x, y, z) => x + G.W * (z + G.D * y);
+const inside = (x, y, z) => x >= 0 && x < G.W && y >= 0 && y < G.H && z >= 0 && z < G.D;
+const block = (x, y, z) => (inside(x, y, z) ? G.grid[vi(x, y, z)] : 0);
+function solidV(x, y, z) {
+  if (x < 0 || x >= G.W || z < 0 || z >= G.D || y < 0) return true;
   if (y >= G.H) return !G.sky;
-  const c = G.grid[x + y * G.W];
+  const c = G.grid[vi(x, y, z)];
   if (c === WALL || c === BOOK) return true;
-  const d = G.dyn.get(x + y * G.W);
+  const d = G.dyn.get(vi(x, y, z));
   return d !== undefined && !G.flags.has(d.flag);
 }
+const solidAt = (x, y, z) => solidV(Math.floor(x), Math.floor(y), Math.floor(z));
 
-// Moves a body by its velocity and stops it against the tiles. x is the
-// centre, y is the feet.
+// Moves a body by its velocity and stops it against the blocks, one axis at
+// a time. x and z are the centre, y is the feet.
 function moveBody(e) {
   const hw = e.w / 2;
-  let nx = e.x + e.vx * DT;
-  e.hitWall = 0;
+  e.hitX = 0; e.hitZ = 0;
+  const y0 = Math.floor(e.y + EPS), y1 = Math.floor(e.y + e.h - EPS);
   if (e.vx !== 0) {
-    const dir = e.vx > 0 ? 1 : -1, tx = Math.floor(nx + dir * hw);
-    const y0 = Math.floor(e.y + EPS), y1 = Math.floor(e.y + e.h - EPS);
-    for (let ty = y0; ty <= y1; ty++) {
-      if (solidT(tx, ty)) { nx = dir > 0 ? tx - hw - EPS : tx + 1 + hw + EPS; e.vx = 0; e.hitWall = dir; break; }
+    let nx = e.x + e.vx * DT;
+    const dir = e.vx > 0 ? 1 : -1, tx = Math.floor(nx + dir * hw), z0 = Math.floor(e.z - hw + EPS), z1 = Math.floor(e.z + hw - EPS);
+    scan: for (let ty = y0; ty <= y1; ty++) for (let tz = z0; tz <= z1; tz++) {
+      if (solidV(tx, ty, tz)) { nx = dir > 0 ? tx - hw - EPS : tx + 1 + hw + EPS; e.vx = 0; e.hitX = dir; break scan; }
     }
+    e.x = nx;
   }
-  e.x = nx;
+  if (e.vz !== 0) {
+    let nz = e.z + e.vz * DT;
+    const dir = e.vz > 0 ? 1 : -1, tz = Math.floor(nz + dir * hw), x0 = Math.floor(e.x - hw + EPS), x1 = Math.floor(e.x + hw - EPS);
+    scan: for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      if (solidV(tx, ty, tz)) { nz = dir > 0 ? tz - hw - EPS : tz + 1 + hw + EPS; e.vz = 0; e.hitZ = dir; break scan; }
+    }
+    e.z = nz;
+  }
   let ny = e.y + e.vy * DT;
   e.onGround = false; e.hitCeil = false;
-  const x0 = Math.floor(e.x - hw + EPS), x1 = Math.floor(e.x + hw - EPS);
+  const x0 = Math.floor(e.x - hw + EPS), x1 = Math.floor(e.x + hw - EPS), z0 = Math.floor(e.z - hw + EPS), z1 = Math.floor(e.z + hw - EPS);
   if (e.vy <= 0) {
     const ty = Math.floor(ny);
-    for (let tx = x0; tx <= x1; tx++) {
-      // A shelf only catches feet that were above it, and not while dropping through.
-      if (solidT(tx, ty) || (tile(tx, ty) === ONEWAY && e.drop <= 0 && e.y >= ty + 1 - 0.001)) { ny = ty + 1; e.vy = 0; e.onGround = true; break; }
+    scan: for (let tx = x0; tx <= x1; tx++) for (let tz = z0; tz <= z1; tz++) {
+      // A shelf only catches feet that were above it.
+      if (solidV(tx, ty, tz) || (block(tx, ty, tz) === ONEWAY && e.y >= ty + 1 - 0.001)) { ny = ty + 1; e.vy = 0; e.onGround = true; break scan; }
     }
   } else {
     const ty = Math.floor(ny + e.h);
-    for (let tx = x0; tx <= x1; tx++) if (solidT(tx, ty)) { ny = ty - e.h - EPS; e.vy = 0; e.hitCeil = true; break; }
+    scan: for (let tx = x0; tx <= x1; tx++) for (let tz = z0; tz <= z1; tz++) {
+      if (solidV(tx, ty, tz)) { ny = ty - e.h - EPS; e.vy = 0; e.hitCeil = true; break scan; }
+    }
   }
   e.y = ny;
 }
 
-const floorAhead = (e) => { const tx = Math.floor(e.x + e.face * (e.w / 2 + 0.35)), ty = Math.floor(e.y - 0.5); return solidT(tx, ty) || tile(tx, ty) === ONEWAY; };
-const overlap = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 && a.y < b.y + b.h && b.y < a.y + a.h;
-const near = (e, L, r = 1.3) => Math.abs(L.x - e.x) < r && L.y < e.y + e.h + 0.5 && L.y + L.h > e.y;
+const floorAhead = (e) => {
+  const r = e.w / 2 + 0.35, tx = Math.floor(e.x + Math.sin(e.dir) * r), ty = Math.floor(e.y - 0.5), tz = Math.floor(e.z + Math.cos(e.dir) * r);
+  return solidV(tx, ty, tz) || block(tx, ty, tz) === ONEWAY;
+};
+const overlap = (a, b) => { const r = (a.w + b.w) / 2; return Math.abs(a.x - b.x) < r && Math.abs(a.z - b.z) < r && a.y < b.y + b.h && b.y < a.y + a.h; };
+const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const near = (e, L, r = 1.5) => flat(e, L) < r && L.y < e.y + e.h + 0.5 && L.y + L.h > e.y;
 const locked = (e) => e.lock !== "" && !G.flags.has(e.lock);
 const approach = (v, to, by) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 const kill = (e) => { e.dead = true; e.deadTick = G.tick; };
+const aim = (e, L) => { e.dir = Math.atan2(L.x - e.x, L.z - e.z); };
 
 // ---------------------------------------------------------------- Lisa
 
-export function hurtLisa(dmg, fromX) {
+export function hurtLisa(dmg, fromX, fromZ) {
   const L = G.lisa;
   if (L.dead || L.inv > 0 || L.dodge > 0 || L.cloakT > 0 || G.god) return false;
   L.hp -= dmg; L.inv = 1.1; L.stun = 0.26; L.dashT = 0;
-  L.vx = (L.x < fromX ? -1 : 1) * 7; L.vy = 8.5;
+  const dx = L.x - fromX, dz = L.z - fromZ, d = Math.hypot(dx, dz) || 1;
+  L.vx = dx / d * 7; L.vz = dz / d * 7; L.vy = 8.5;
   G.shake = Math.max(G.shake, 0.35);
-  G.fx.burst(L.x, L.y + 1, 10, 6, 0.4, 0.14, 0.8, 0.4, 1);
+  G.fx.burst(L.x, L.y + 1, L.z, 10, 6, 0.4, 0.14, 0.8, 0.4, 1);
   sfx("hurt");
   if (L.hp <= 0) { L.hp = 0; L.dead = true; L.deadT = 0; sfx("die"); }
   return true;
 }
 
-function hitEnemy(e, dmg, dir) {
+function hitEnemy(e, dmg, kx, kz) {
   if (e.type === "boss" && e.s === 8) return;
   e.hp -= dmg; e.hurt = 0.18;
-  G.fx.burst(e.x, e.y + e.h * 0.6, 7, 7, 0.3, 0.13, 1, 0.9, 0.4);
+  G.fx.burst(e.x, e.y + e.h * 0.6, e.z, 7, 7, 0.3, 0.13, 1, 0.9, 0.4);
   sfx("hit");
-  if (!e.heavy) { e.vx = dir * 6; e.s = 9; e.t = 0.32; }
+  if (!e.heavy) { e.vx = kx * 6; e.vz = kz * 6; e.s = 9; e.t = 0.32; }
   if (e.hp > 0) return;
-  G.fx.burst(e.x, e.y + e.h * 0.5, 22, 9, 0.7, 0.2, 1, 0.12, 0.06, 12);
+  G.fx.burst(e.x, e.y + e.h * 0.5, e.z, 22, 9, 0.7, 0.2, 1, 0.12, 0.06, 12);
   G.shake = Math.max(G.shake, 0.25);
   if (e.type === "boss") {
     // His fire and his imps go with him, so nothing can kill Lisa while he falls apart.
@@ -225,69 +247,109 @@ function hitEnemy(e, dmg, dir) {
   if (e.flag) { G.flags.add(e.flag); G.snaps.length = 0; save(); }
 }
 
+// The book reaches everything within an arm and a half in front of her.
 function swingHits(L) {
-  const x0 = L.face > 0 ? L.x - 0.1 : L.x - 1.6, x1 = x0 + 1.7, y0 = L.y - 0.2, y1 = L.y + 2.2;
-  const ents = G.ents;
+  const fx = Math.sin(L.dir), fz = Math.cos(L.dir), ents = G.ents;
   for (let i = 1; i < ents.length; i++) {
     const e = ents[i];
     if (e.dead || !(e.enemy || e.type === "bolt")) continue;
-    if (e.x + e.w / 2 < x0 || e.x - e.w / 2 > x1 || e.y > y1 || e.y + e.h < y0) continue;
-    if (e.type === "bolt") { kill(e); G.fx.burst(e.x, e.y, 6, 5, 0.3, 0.12, 1, 0.5, 0.2); sfx("hit"); continue; }
+    const dx = e.x - L.x, dz = e.z - L.z, d = Math.hypot(dx, dz);
+    if (d > 1.75 + e.w / 2 || e.y > L.y + 2.2 || e.y + e.h < L.y - 0.2) continue;
+    if (d > 0.8 && (dx * fx + dz * fz) / d < 0.15) continue;
+    if (e.type === "bolt") { kill(e); G.fx.burst(e.x, e.y, e.z, 6, 5, 0.3, 0.12, 1, 0.5, 0.2); sfx("hit"); continue; }
     if (e.swing === L.swing) continue;
     e.swing = L.swing;
-    hitEnemy(e, L.combo === 2 ? 2 : 1, L.face);
+    hitEnemy(e, L.combo === 2 ? 2 : 1, d ? dx / d : fx, d ? dz / d : fz);
   }
 }
 
+// The nearest thing worth hitting inside a cone ahead of her, or null.
+function target(L, range, cone, sw) {
+  const fx = Math.sin(L.dir), fz = Math.cos(L.dir), ents = G.ents;
+  let best = null, bd = range;
+  for (let i = 1; i < ents.length; i++) {
+    const e = ents[i];
+    if (e.dead || !(e.enemy || (sw && e.type === "sw" && !G.flags.has(e.flag)))) continue;
+    const dx = e.x - L.x, dz = e.z - L.z, d = Math.hypot(dx, dz);
+    if (d >= bd || (d > 0.5 && (dx * fx + dz * fz) / d < cone)) continue;
+    best = e; bd = d;
+  }
+  return best;
+}
+
+// I: mx and mz are the stick, right and forward as the camera sees them.
 function tickLisa(L, I) {
   const dt = DT;
   if (L.inv > 0) L.inv -= dt; if (L.dodge > 0) L.dodge -= dt; if (L.stun > 0) L.stun -= dt; if (L.lockT > 0) L.lockT -= dt;
   if (L.atkT > 0) L.atkT -= dt; if (L.castT > 0) L.castT -= dt; if (L.castCd > 0) L.castCd -= dt; if (L.dashCd > 0) L.dashCd -= dt;
   if (L.cloakT > 0) L.cloakT -= dt; if (L.cloakCd > 0) L.cloakCd -= dt; if (L.rewCd > 0) L.rewCd -= dt;
   if (L.jbuf > 0) L.jbuf -= dt; if (L.coy > 0) L.coy -= dt; if (L.wallCoy > 0) L.wallCoy -= dt;
-  if (L.drop > 0) L.drop -= dt; if (L.comboT > 0) L.comboT -= dt;
-  if (L.dead) { L.deadT += dt; L.vx *= 0.9; L.vy = Math.max(-MAXFALL, L.vy - GRAV * dt); moveBody(L); return; }
+  if (L.comboT > 0) L.comboT -= dt;
+  if (L.dead) { L.deadT += dt; L.vx *= 0.9; L.vz *= 0.9; L.vy = Math.max(-MAXFALL, L.vy - GRAV * dt); moveBody(L); return; }
 
-  const ax = (I.right ? 1 : 0) - (I.left ? 1 : 0), free = L.stun <= 0 && L.lockT <= 0;
-  if (L.dashT > 0) { L.dashT -= dt; L.vx = L.face * DASH; L.vy = 0; }
+  // Turn the stick into a direction in the world.
+  const cf = Math.sin(G.cyaw), cz = Math.cos(G.cyaw);
+  let wx = cf * I.mz - cz * I.mx, wz = cz * I.mz + cf * I.mx;
+  const wl = Math.hypot(wx, wz);
+  if (wl > 1) { wx /= wl; wz /= wl; }
+  const moving = wl > 0.1, free = L.stun <= 0 && L.lockT <= 0;
+
+  if (L.dashT > 0) { L.dashT -= dt; L.vx = Math.sin(L.dir) * DASH; L.vz = Math.cos(L.dir) * DASH; L.vy = 0; }
   else {
-    if (free) { L.vx = approach(L.vx, ax * RUN, (L.onGround ? 95 : 60) * dt); if (ax && L.atkT <= 0) L.face = ax; }
+    if (free) {
+      const acc = (L.onGround ? 95 : 60) * dt;
+      L.vx = approach(L.vx, wx * RUN, acc); L.vz = approach(L.vz, wz * RUN, acc);
+      if (moving && L.atkT <= 0) L.dir = Math.atan2(wx, wz);
+    }
     L.vy = Math.max(-MAXFALL, L.vy - GRAV * dt);
   }
 
+  // Pushing into a wall in the air slows the fall and sets up a kick off it.
   L.wall = 0;
-  if (!L.onGround && L.dashT <= 0 && ax && free) {
-    const tx = Math.floor(L.x + ax * (L.w / 2 + 0.08));
-    if (solidT(tx, Math.floor(L.y + 0.4)) && solidT(tx, Math.floor(L.y + 1.3))) {
-      L.wallCoy = 0.12; L.wallDir = ax;
-      if (L.vy < 0) { L.wall = ax; if (L.vy < -3.5) L.vy = -3.5; }
+  if (!L.onGround && L.dashT <= 0 && moving && free && (L.hitX || L.hitZ)) {
+    const nx = -L.hitX, nz = -L.hitZ;
+    if (wx * nx + wz * nz < -0.3) {
+      L.wallCoy = 0.12; L.wnx = nx; L.wnz = nz;
+      if (L.vy < 0) { L.wall = 1; if (L.vy < -3.5) L.vy = -3.5; }
     }
   }
 
   if (I.jumpP) L.jbuf = 0.13;
   if (L.onGround) { L.coy = 0.1; L.air = 1; }
   if (L.jbuf > 0 && L.stun <= 0) {
-    if (I.down && L.onGround && tile(Math.floor(L.x), Math.floor(L.y - 0.5)) === ONEWAY) { L.drop = 0.22; L.jbuf = 0; L.coy = 0; }
-    else if (L.coy > 0) { L.vy = JUMP; L.coy = 0; L.jbuf = 0; L.cut = false; L.dashT = 0; sfx("jump"); }
+    if (L.coy > 0) { L.vy = JUMP; L.coy = 0; L.jbuf = 0; L.cut = false; L.dashT = 0; sfx("jump"); }
     else if (L.wallCoy > 0) {
-      L.vy = JUMP * 0.95; L.vx = -L.wallDir * 9.5; L.face = -L.wallDir; L.lockT = 0.16; L.wallCoy = 0; L.jbuf = 0; L.cut = false; L.air = 1;
-      G.fx.burst(L.x + L.wallDir * 0.3, L.y + 0.5, 4, 3, 0.3, 0.1, 0.6, 0.6, 0.9); sfx("jump");
+      const n = Math.hypot(L.wnx, L.wnz) || 1;
+      L.vy = JUMP * 0.95; L.vx = L.wnx / n * 9.5; L.vz = L.wnz / n * 9.5; L.dir = Math.atan2(L.wnx, L.wnz);
+      L.lockT = 0.16; L.wallCoy = 0; L.jbuf = 0; L.cut = false; L.air = 1;
+      G.fx.burst(L.x - L.wnx * 0.3, L.y + 0.5, L.z - L.wnz * 0.3, 4, 3, 0.3, 0.1, 0.6, 0.6, 0.9); sfx("jump");
     } else if (L.air > 0) {
       L.air = 0; L.vy = JUMP2; L.jbuf = 0; L.cut = false; L.dashT = 0;
-      G.fx.burst(L.x, L.y, 6, 3, 0.35, 0.12, 0.6, 0.5, 1); sfx("jump2");
+      G.fx.burst(L.x, L.y, L.z, 6, 3, 0.35, 0.12, 0.6, 0.5, 1); sfx("jump2");
     }
   }
   if (!I.jump && L.vy > 5 && !L.cut) { L.vy *= 0.5; L.cut = true; }
 
-  if (I.dashP && L.dashCd <= 0 && L.stun <= 0) { L.dashT = 0.17; L.dashCd = 0.55; L.dodge = 0.2; if (ax) L.face = ax; sfx("dash"); }
+  if (I.dashP && L.dashCd <= 0 && L.stun <= 0) { L.dashT = 0.17; L.dashCd = 0.55; L.dodge = 0.2; if (moving) L.dir = Math.atan2(wx, wz); sfx("dash"); }
   if (I.atkP && L.atkT <= 0 && L.stun <= 0) {
+    // She turns to whoever is closest, so a swing in a crowd finds someone.
+    const e = target(L, 2.8, -0.3, false);
+    if (e) aim(L, e);
     L.atkT = ATK_TIME; L.swing++; L.combo = L.comboT > 0 ? (L.combo + 1) % 3 : 0; L.comboT = 0.6; sfx("swing");
   }
   if (L.atkT > 0.07 && L.atkT < 0.24) swingHits(L);
   if (I.castP && G.has.book && L.castCd <= 0 && L.stun <= 0) {
     if (L.mana >= 2) {
       L.mana -= 2; L.castCd = 0.34; L.castT = 0.22;
-      proj("missile", L.x + L.face * 0.7, L.y + 0.9, L.face * 26, 0, 0.55).face = L.face;
+      // The ray bends toward a target that is roughly ahead, up or down as needed.
+      const e = target(L, 15, 0.8, true);
+      let vx = Math.sin(L.dir), vy = 0, vz = Math.cos(L.dir);
+      if (e) {
+        aim(L, e);
+        vx = e.x - L.x; vy = e.y + e.h / 2 - (L.y + 1.1); vz = e.z - L.z;
+        const d = Math.hypot(vx, vy, vz) || 1; vx /= d; vy /= d; vz /= d;
+      }
+      proj("missile", L.x + vx * 0.6, L.y + 0.85, L.z + vz * 0.6, vx * 26, vy * 26, vz * 26, 0.6);
       sfx("missile");
     } else { L.castCd = 0.3; sfx("fizz"); }
   }
@@ -296,8 +358,8 @@ function tickLisa(L, I) {
 
   const fall = L.vy;
   moveBody(L);
-  if (L.onGround && fall < -14) { G.fx.burst(L.x, L.y, 5, 3, 0.3, 0.1, 0.5, 0.5, 0.6); sfx("land"); }
-  if (tile(Math.floor(L.x), Math.floor(L.y + 0.25)) === SPIKE && hurtLisa(1, L.x - L.face)) L.vy = 13;
+  if (L.onGround && fall < -14) { G.fx.burst(L.x, L.y, L.z, 5, 3, 0.3, 0.1, 0.5, 0.5, 0.6); sfx("land"); }
+  if (block(Math.floor(L.x), Math.floor(L.y + 0.25), Math.floor(L.z)) === SPIKE && hurtLisa(1, L.x - Math.sin(L.dir), L.z - Math.cos(L.dir))) L.vy = 13;
 }
 
 // ---------------------------------------------------------------- everyone else
@@ -308,35 +370,40 @@ const PATS = [["fan", "pil", "dive", "fan", "sum"], ["fan", "pil", "dive", "sum"
 
 function bossRest(e, ph) {
   e.s = 0; e.t = [1.5, 1.15, 0.85][ph - 1];
-  e.tx = 10 + Math.random() * (G.W - 20); e.ty = 8.2 + Math.random() * 2;
+  e.tx = 10 + Math.random() * (G.W - 20); e.ty = 7.6 + Math.random() * 2; e.tz = 5 + Math.random() * (G.D - 10);
 }
 
 const U = {
   cultist(e, L) {
-    const dx = L.x - e.x, see = sees(L) && Math.abs(dx) < 7 && Math.abs(L.y - e.y) < 2.2;
+    const d = flat(e, L), see = sees(L) && d < 7 && Math.abs(L.y - e.y) < 2.2;
     e.vy -= GRAV * DT;
     if (e.s === 0) {
-      if (e.hitWall || (e.onGround && !floorAhead(e))) e.face = -e.face;
-      e.vx = e.face * 1.8;
-      if (see && e.t <= 0 && (Math.abs(dx) < 3 || (dx > 0) === (e.face > 0))) { e.face = dx < 0 ? -1 : 1; e.s = 1; e.t = 0.42; e.vx = 0; sfx("warn"); }
-    } else if (e.s === 1) { e.vx = 0; if (e.t <= 0) { e.s = 2; e.t = 0.32; } }
-    else if (e.s === 2) { e.vx = e.onGround && !floorAhead(e) ? 0 : e.face * 10; if (e.t <= 0) { e.s = 3; e.t = 0.75; } }
-    else { e.vx *= 0.82; if (e.t <= 0) { e.s = 0; e.t = 0.3; } }
+      if (e.hitX || e.hitZ || (e.onGround && !floorAhead(e))) e.dir = wrap(e.dir + PI);
+      e.vx = Math.sin(e.dir) * 1.8; e.vz = Math.cos(e.dir) * 1.8;
+      if (see && e.t <= 0) { aim(e, L); e.s = 1; e.t = 0.42; e.vx = e.vz = 0; sfx("warn"); }
+    } else if (e.s === 1) { e.vx = e.vz = 0; if (e.t <= 0) { e.s = 2; e.t = 0.32; } }
+    else if (e.s === 2) {
+      const v = e.onGround && !floorAhead(e) ? 0 : 10;
+      e.vx = Math.sin(e.dir) * v; e.vz = Math.cos(e.dir) * v;
+      if (e.t <= 0) { e.s = 3; e.t = 0.75; }
+    } else { e.vx *= 0.82; e.vz *= 0.82; if (e.t <= 0) { e.s = 0; e.t = 0.3; } }
     moveBody(e);
   },
 
   acolyte(e, L) {
-    const dx = L.x - e.x, dy = L.y + 0.9 - (e.y + 1.3), see = sees(L) && Math.abs(dx) < 13 && Math.abs(dy) < 8;
-    if (e.s === 9) { e.vx *= 0.88; if (e.t <= 0) { e.s = 0; e.t = 0.8; } }
+    const dx = L.x - e.x, dy = L.y + 0.9 - (e.y + 1.3), dz = L.z - e.z, hd = Math.hypot(dx, dz);
+    const see = sees(L) && hd < 13 && Math.abs(dy) < 8;
+    if (e.s === 9) { e.vx *= 0.88; e.vz *= 0.88; if (e.t <= 0) { e.s = 0; e.t = 0.8; } }
     else if (e.s === 0) {
-      e.face = dx < 0 ? -1 : 1;
-      e.vx = see && Math.abs(dx) < 3 ? -e.face * 2.2 : 0;
+      aim(e, L);
+      const back = see && hd < 3 ? -2.2 : 0;
+      e.vx = Math.sin(e.dir) * back; e.vz = Math.cos(e.dir) * back;
       if (see && e.t <= 0) { e.s = 1; e.t = 0.6; }
     } else {
-      e.vx = 0;
+      e.vx = e.vz = 0;
       if (e.t <= 0) {
-        const d = Math.hypot(dx, dy) || 1;
-        proj("bolt", e.x + e.face * 0.4, e.y + 1.3, dx / d * 8, dy / d * 8, 3.2);
+        const d = Math.hypot(dx, dy, dz) || 1;
+        proj("bolt", e.x + Math.sin(e.dir) * 0.4, e.y + 1.3, e.z + Math.cos(e.dir) * 0.4, dx / d * 8, dy / d * 8, dz / d * 8, 3.2);
         e.s = 0; e.t = 2.1; sfx("bolt");
       }
     }
@@ -344,51 +411,59 @@ const U = {
   },
 
   imp(e, L) {
-    const dx = L.x - e.x, dy = L.y + 0.9 - (e.y + 0.3), d = Math.hypot(dx, dy) || 1;
-    if (e.s === 9) { e.x += e.vx * DT; e.vx *= 0.9; if (e.t <= 0) { e.s = 3; e.t = 1.2; } }
+    const dx = L.x - e.x, dy = L.y + 0.9 - (e.y + 0.3), dz = L.z - e.z, d = Math.hypot(dx, dy, dz) || 1;
+    const drift = () => { e.x += e.vx * DT; e.y += e.vy * DT; e.z += e.vz * DT; };
+    const home = (k, ox, oy, oz) => { e.x += (e.hx + ox - e.x) * k * DT; e.y += (e.hy + oy - e.y) * k * DT; e.z += (e.hz + oz - e.z) * k * DT; };
+    if (e.s === 9) { e.vy = 0; drift(); e.vx *= 0.9; e.vz *= 0.9; if (e.t <= 0) { e.s = 3; e.t = 1.2; } }
     else if (e.s === 0) {
       const ph = G.tick * DT;
-      e.x += (e.hx + Math.sin(ph * 1.3 + e.id) * 2 - e.x) * 3 * DT;
-      e.y += (e.hy + Math.cos(ph * 2.1 + e.id) * 0.6 - e.y) * 3 * DT;
-      e.face = dx < 0 ? -1 : 1;
+      home(3, Math.sin(ph * 1.3 + e.id) * 2, Math.cos(ph * 2.1 + e.id) * 0.6, Math.cos(ph * 1.1 + e.id) * 2);
+      aim(e, L);
       if (d < 8.5 && e.t <= 0 && sees(L)) { e.s = 1; e.t = 0.45; sfx("warn"); }
-    } else if (e.s === 1) { if (e.t <= 0) { e.s = 2; e.t = 0.75; e.vx = dx / d * 11.5; e.vy = dy / d * 11.5; } }
-    else if (e.s === 2) { e.x += e.vx * DT; e.y += e.vy * DT; if (e.t <= 0) { e.s = 3; e.t = 1.4; } }
-    else { e.x += (e.hx - e.x) * 2.5 * DT; e.y += (e.hy - e.y) * 2.5 * DT; if (e.t <= 0) { e.s = 0; e.t = 0.6; } }
+    } else if (e.s === 1) { aim(e, L); if (e.t <= 0) { e.s = 2; e.t = 0.75; e.vx = dx / d * 11.5; e.vy = dy / d * 11.5; e.vz = dz / d * 11.5; } }
+    else if (e.s === 2) { drift(); if (e.t <= 0) { e.s = 3; e.t = 1.4; } }
+    else { home(2.5, 0, 0, 0); if (e.t <= 0) { e.s = 0; e.t = 0.6; } }
   },
 
+  // It does not move. Its eye follows her, and one tentacle lashes straight out along the look.
   thing(e, L) {
-    const dx = L.x - e.x;
+    const d = flat(e, L), level = Math.abs(L.y - e.y) < 2;
     if (e.s === 0) {
-      if (Math.abs(dx) < 3.5 && Math.abs(L.y - e.y) < 2 && e.t <= 0 && sees(L)) { e.s = 1; e.t = 0.5; e.face = dx < 0 ? -1 : 1; sfx("warn"); }
+      if (d < 9 && sees(L)) e.dir += wrap(Math.atan2(L.x - e.x, L.z - e.z) - e.dir) * Math.min(1, 4 * DT);
+      if (d < 3.5 && level && e.t <= 0 && sees(L)) { e.s = 1; e.t = 0.5; aim(e, L); sfx("warn"); }
     } else if (e.s === 1) { if (e.t <= 0) { e.s = 2; e.t = 0.2; sfx("lash"); } }
     else {
-      const x0 = e.face > 0 ? e.x : e.x - 3.5;
-      if (L.x + L.w / 2 > x0 && L.x - L.w / 2 < x0 + 3.5 && L.y < e.y + 1.4 && L.y + L.h > e.y + 0.2) hurtLisa(1, e.x);
+      const fx = Math.sin(e.dir), fz = Math.cos(e.dir), dx = L.x - e.x, dz = L.z - e.z, along = dx * fx + dz * fz;
+      if (along > 0 && along < 3.8 && Math.abs(dx * fz - dz * fx) < 0.9 && L.y < e.y + 1.4 && L.y + L.h > e.y + 0.2) hurtLisa(1, e.x, e.z);
       if (e.t <= 0) { e.s = 0; e.t = 1.3; }
     }
   },
 
   brute(e, L) {
-    const dx = L.x - e.x, adx = Math.abs(dx), act = adx < 18 && !L.dead;
+    const dx = L.x - e.x, dz = L.z - e.z, d = Math.hypot(dx, dz), act = d < 18 && !L.dead;
     e.vy -= GRAV * DT;
     if (e.s === 0) {
-      e.face = dx < 0 ? -1 : 1;
-      e.vx = act && adx > 1.2 ? e.face * 2.3 : 0;
-      if (act && e.t <= 0) { e.vx = 0; if (adx > 4.5) { e.s = 1; e.t = 0.5; } else { e.s = 4; e.t = 0.45; } sfx("warn"); }
+      aim(e, L);
+      const v = act && d > 1.2 ? 2.3 : 0;
+      e.vx = Math.sin(e.dir) * v; e.vz = Math.cos(e.dir) * v;
+      if (act && e.t <= 0) { e.vx = e.vz = 0; if (d > 4.5) { e.s = 1; e.t = 0.5; } else { e.s = 4; e.t = 0.45; } sfx("warn"); }
     } else if (e.s === 1) {
-      e.vx = 0;
-      if (e.t <= 0) { e.s = 2; e.t = 0.1; e.vy = 17; e.vx = Math.max(-13, Math.min(13, dx / 0.57)); }
+      e.vx = e.vz = 0;
+      if (e.t <= 0) {
+        // He jumps to where she is standing now.
+        const v = Math.min(13, d / 0.57);
+        e.s = 2; e.t = 0.1; e.vy = 17; e.vx = d ? dx / d * v : 0; e.vz = d ? dz / d * v : 0;
+      }
     } else if (e.s === 2) {
       if (e.onGround && e.t <= 0) {
-        e.vx = 0; e.s = 3; e.t = 0.8; G.shake = 0.5; sfx("slam");
-        proj("shock", e.x - 1, e.y, -9, 0, 1.3); proj("shock", e.x + 1, e.y, 9, 0, 1.3);
+        e.vx = e.vz = 0; e.s = 3; e.t = 0.8; G.shake = 0.5; sfx("slam");
+        // A ring of fire runs out along the floor from where he comes down.
+        for (let k = 0; k < 8; k++) { const a = k * PI / 4; proj("shock", e.x + Math.sin(a), e.y, e.z + Math.cos(a), Math.sin(a) * 9, 0, Math.cos(a) * 9, 1.3); }
       }
-    } else if (e.s === 3) { e.vx = 0; if (e.t <= 0) { e.s = 0; e.t = 1.6; } }
+    } else if (e.s === 3) { e.vx = e.vz = 0; if (e.t <= 0) { e.s = 0; e.t = 1.6; } }
     else if (e.s === 4) { if (e.t <= 0) { e.s = 5; e.t = 0.18; sfx("lash"); } }
     else {
-      const x0 = e.face > 0 ? e.x : e.x - 2.7;
-      if (L.x + L.w / 2 > x0 && L.x - L.w / 2 < x0 + 2.7 && L.y < e.y + 2.6) hurtLisa(2, e.x);
+      if (d < 3 && dx * Math.sin(e.dir) + dz * Math.cos(e.dir) > 0 && L.y < e.y + 2.6 && L.y + L.h > e.y) hurtLisa(2, e.x, e.z);
       if (e.t <= 0) { e.s = 3; e.t = 0.6; }
     }
     moveBody(e);
@@ -396,16 +471,18 @@ const U = {
 
   boss(e, L) {
     const ph = e.hp > 46 ? 1 : e.hp > 22 ? 2 : 3;
-    if (e.s !== 4) { const k = Math.min(1, 2.4 * DT); e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; }
-    if (e.s !== 3 && e.s !== 4) e.face = L.x < e.x ? -1 : 1;
+    if (e.s !== 4) { const k = Math.min(1, 2.4 * DT); e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; e.z += (e.tz - e.z) * k; }
+    if (e.s !== 4) aim(e, L);
     switch (e.s) {
       case 0: {
         if (e.t > 0) break;
         const pat = PATS[ph - 1], a = pat[e.c % pat.length]; e.c++;
         if (a === "fan") { e.s = 1; e.t = 0.55; e.n = ph >= 2 ? 3 : 2; }
         else if (a === "pil") { e.s = 2; e.t = 0.6; }
-        else if (a === "dive") { e.s = 3; e.t = 1.0; e.tx = L.x < G.W / 2 ? G.W - 5 : 5; e.ty = 3.3; e.face = e.tx > G.W / 2 ? -1 : 1; }
-        else if (a === "sum") { e.s = 5; e.t = 0.8; }
+        else if (a === "dive") {
+          // He drops to her height at the far end and comes straight through her.
+          e.s = 3; e.t = 1.0; e.tx = L.x < G.W / 2 ? G.W - 6 : 6; e.ty = 3.3; e.tz = Math.max(4, Math.min(G.D - 4, L.z));
+        } else if (a === "sum") { e.s = 5; e.t = 0.8; }
         else { e.s = 6; e.t = 1.8; G.ui.toast("The sky is catching fire. Shroud yourself."); }
         sfx("warn");
         break;
@@ -413,106 +490,116 @@ const U = {
       case 1:
         if (e.t > 0) break;
         {
-          const n = ph >= 2 ? 7 : 5, base = Math.atan2(L.y + 0.9 - (e.y + 1.8), L.x - e.x);
-          for (let i = 0; i < n; i++) { const a = base + (i - (n - 1) / 2) * 0.2; proj("bolt", e.x, e.y + 1.8, Math.cos(a) * 9, Math.sin(a) * 9, 3.5); }
+          const n = ph >= 2 ? 7 : 5, dx = L.x - e.x, dy = L.y + 0.9 - (e.y + 1.8), dz = L.z - e.z;
+          const yaw = Math.atan2(dx, dz), pitch = Math.atan2(dy, Math.hypot(dx, dz)), h = Math.cos(pitch) * 9;
+          for (let i = 0; i < n; i++) { const a = yaw + (i - (n - 1) / 2) * 0.2; proj("bolt", e.x, e.y + 1.8, e.z, Math.sin(a) * h, Math.sin(pitch) * 9, Math.cos(a) * h, 3.5); }
           sfx("bolt");
           if (--e.n > 0) e.t = 0.5; else bossRest(e, ph);
         }
         break;
       case 2:
         if (e.t > 0) break;
-        for (const off of ph >= 2 ? [-9, -5.5, -2, 2, 5.5, 9] : [-6, -2, 2, 6]) {
-          const p = proj("pillar", Math.max(3.5, Math.min(G.W - 3.5, L.x + off + Math.random() - 0.5)), 3, 0, 0, 0.9); p.s = 0;
+        // One pillar under her feet and a scatter round it. Standing still is the wrong answer.
+        for (let i = 0, n = ph >= 2 ? 7 : 5; i < n; i++) {
+          const a = Math.random() * 2 * PI, r = i ? 2.4 + Math.random() * 4 : 0;
+          const p = proj("pillar", Math.max(2.5, Math.min(G.W - 2.5, L.x + Math.sin(a) * r)), 3, Math.max(2.5, Math.min(G.D - 2.5, L.z + Math.cos(a) * r)), 0, 0, 0, 0.9);
+          p.s = 0;
         }
         bossRest(e, ph);
         break;
-      case 3: if (e.t <= 0) { e.s = 4; e.vx = e.face * 25; sfx("dash"); } break;
+      case 3: if (e.t <= 0) { e.s = 4; e.t = 2.2; e.vx = Math.sin(e.dir) * 25; e.vz = Math.cos(e.dir) * 25; sfx("dash"); } break;
       case 4:
-        e.x += e.vx * DT;
-        if ((e.vx < 0 && e.x < 5) || (e.vx > 0 && e.x > G.W - 5)) bossRest(e, ph);
+        e.x += e.vx * DT; e.z += e.vz * DT;
+        if (e.t <= 0 || e.x < 4 || e.x > G.W - 4 || e.z < 2.5 || e.z > G.D - 2.5) bossRest(e, ph);
         break;
       case 5:
         if (e.t > 0) break;
         {
           let imps = 0; for (const o of G.ents) if (o.type === "imp" && !o.dead) imps++;
-          for (let i = 0; i < 2 && imps + i < 3; i++) { const m = spawn({ t: "imp", x: e.x + (i ? 3 : -3), y: 7.5 }); m.y = e.y + 1; m.x = e.x; }
+          for (let i = 0; i < 2 && imps + i < 3; i++) {
+            const m = spawn({ t: "imp", x: e.x + (i ? 3 : -3), y: 7, z: e.z + (i ? -3 : 3) });
+            m.x = e.x; m.y = e.y + 1; m.z = e.z;
+          }
           bossRest(e, ph);
         }
         break;
       case 6: if (e.t <= 0) { e.s = 7; e.t = 0.9; e.n = 0; G.flash = 0.7; G.shake = 0.6; sfx("slam"); } break;
       case 7:
-        if (!e.n && sees(L) && hurtLisa(3, e.x)) e.n = 1;
+        if (!e.n && sees(L) && hurtLisa(3, e.x, e.z)) e.n = 1;
         if (e.t <= 0) bossRest(e, ph);
         break;
       case 8:
-        if (G.tick % 6 === 0) G.fx.burst(e.x + (Math.random() - 0.5) * 2, e.y + Math.random() * 3, 10, 8, 0.6, 0.22, 1, 0.5, 0.1);
+        if (G.tick % 6 === 0) G.fx.burst(e.x + (Math.random() - 0.5) * 2, e.y + Math.random() * 3, e.z, 10, 8, 0.6, 0.22, 1, 0.5, 0.1);
         if (e.t <= 0) { kill(e); G.flags.add("won"); save(); G.ui.ending(); }
         break;
     }
   },
 
   missile(e) {
-    e.x += e.vx * DT;
-    if (G.tick % 2 === 0) G.fx.spawn(e.x, e.y + 0.15, 0.3, -e.vx * 0.1, (Math.random() - 0.5) * 3, 0.3, 0.1, 0.6, 1, 0.2);
-    let hit = e.t <= 0 || solidT(Math.floor(e.x), Math.floor(e.y + 0.15));
+    e.x += e.vx * DT; e.y += e.vy * DT; e.z += e.vz * DT;
+    if (G.tick % 2 === 0) G.fx.spawn(e.x, e.y + 0.25, e.z, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0.3, 0.1, 0.6, 1, 0.2);
+    let hit = e.t <= 0 || solidAt(e.x, e.y + 0.25, e.z);
     const ents = G.ents;
     for (let i = 1; i < ents.length && !hit; i++) {
       const o = ents[i];
       if (o.dead || !(o.enemy || o.type === "sw") || !overlap(e, o)) continue;
-      if (o.enemy) hitEnemy(o, 2, e.face);
+      const v = Math.hypot(e.vx, e.vz) || 1;
+      if (o.enemy) hitEnemy(o, 2, e.vx / v, e.vz / v);
       else if (!G.flags.has(o.flag)) { G.flags.add(o.flag); save(); sfx("unlock"); G.ui.toast("A seal breaks somewhere close."); }
       hit = true;
     }
-    if (hit) { kill(e); G.fx.burst(e.x, e.y + 0.15, 8, 6, 0.35, 0.14, 0.7, 1, 0.3); }
+    if (hit) { kill(e); G.fx.burst(e.x, e.y + 0.25, e.z, 8, 6, 0.35, 0.14, 0.7, 1, 0.3); }
   },
   bolt(e, L) {
-    e.x += e.vx * DT; e.y += e.vy * DT;
-    if (e.t <= 0 || solidT(Math.floor(e.x), Math.floor(e.y + 0.2)) || (overlap(e, L) && hurtLisa(1, e.x))) { kill(e); G.fx.burst(e.x, e.y + 0.2, 5, 4, 0.3, 0.12, 1, 0.3, 0.1); }
+    e.x += e.vx * DT; e.y += e.vy * DT; e.z += e.vz * DT;
+    if (e.t <= 0 || solidAt(e.x, e.y + 0.2, e.z) || (overlap(e, L) && hurtLisa(1, e.x, e.z))) { kill(e); G.fx.burst(e.x, e.y + 0.2, e.z, 5, 4, 0.3, 0.12, 1, 0.3, 0.1); }
   },
   shock(e, L) {
-    e.x += e.vx * DT;
-    if (overlap(e, L)) hurtLisa(1, e.x);
-    if (e.t <= 0 || solidT(Math.floor(e.x), Math.floor(e.y + 0.3)) || !solidT(Math.floor(e.x), Math.floor(e.y - 0.5))) kill(e);
+    e.x += e.vx * DT; e.z += e.vz * DT;
+    if (overlap(e, L)) hurtLisa(1, e.x, e.z);
+    if (e.t <= 0 || solidAt(e.x, e.y + 0.3, e.z) || !solidAt(e.x, e.y - 0.5, e.z)) kill(e);
   },
   pillar(e, L) {
     if (e.s === 0) { if (e.t <= 0) { e.s = 1; e.t = 0.55; sfx("fire"); } }
-    else { if (overlap(e, L)) hurtLisa(2, e.x); if (e.t <= 0) kill(e); }
+    else { if (overlap(e, L)) hurtLisa(2, e.x, e.z); if (e.t <= 0) kill(e); }
   },
+  // A curtain of fire from wall to wall.
   flame(e, L) {
     const inside = Math.abs(L.x - e.x) < 0.5 + L.w / 2 && L.y < e.y + e.h && L.y + L.h > e.y;
     if (!inside) { e.c = L.x < e.x ? -1 : 1; return; }
     if (L.cloakT > 0 || L.dead) return;
     // Fire is a wall without the cloak: she is thrown back the way she came.
-    L.x = e.x + e.c * (0.56 + L.w / 2); L.vx = e.c * 8; L.dashT = 0;
-    hurtLisa(2, e.x);
+    L.x = e.x + e.c * (0.56 + L.w / 2); L.dashT = 0;
+    if (hurtLisa(2, e.x - e.c, L.z)) L.vx = e.c * 8; else L.vx = e.c * 4;
   },
 
   drink(e, L) {
     if (locked(e) || !overlap(e, L) || (L.hp >= MAXHP && L.mana >= MAXMANA)) return;
     L.hp = Math.min(MAXHP, L.hp + 4); L.mana = MAXMANA; kill(e);
-    G.fx.burst(e.x, e.y + 0.5, 12, 5, 0.5, 0.14, 0.8, 1, 1); sfx("drink"); G.ui.toast("A white Monster. Cold, somehow.");
+    G.fx.burst(e.x, e.y + 0.5, e.z, 12, 5, 0.5, 0.14, 0.8, 1, 1); sfx("drink"); G.ui.toast("A white Monster. Cold, somehow.");
   },
   treasure(e, L) {
     if (locked(e) || !overlap(e, L)) return;
     G.treasure++; G.flags.add(e.tid); kill(e);
-    G.fx.burst(e.x, e.y + 0.5, 12, 5, 0.5, 0.14, 1, 0.85, 0.3); sfx("coin");
+    G.fx.burst(e.x, e.y + 0.5, e.z, 12, 5, 0.5, 0.14, 1, 0.85, 0.3); sfx("coin");
   },
   item(e, L) {
     if (locked(e) || !overlap(e, L) || L.dead) return;
     G.has[e.pid] = true; G.flags.add("has_" + e.pid); kill(e); G.snaps.length = 0;
     L.hp = MAXHP; L.mana = MAXMANA;
-    G.fx.burst(e.x, e.y + 1.3, 30, 8, 0.9, 0.2, 0.7, 1, 0.3); sfx("item"); save();
+    G.fx.burst(e.x, e.y + 1.3, e.z, 30, 8, 0.9, 0.2, 0.7, 1, 0.3); sfx("item"); save();
     G.ui.dialog(TEXT["got_" + e.pid]);
   },
   note(e, L) { if (near(e, L)) { G.prompt = "Read"; G.promptE = e; } },
-  puzzle(e, L) { if (near(e, L, 1.5) && !G.flags.has(e.pid)) { G.prompt = "Examine"; G.promptE = e; } },
-  exit(e, L) { if (near(e, L, 1.1)) { G.prompt = "Go on"; G.promptE = e; } },
+  puzzle(e, L) { if (near(e, L, 1.8) && !G.flags.has(e.pid)) { G.prompt = "Examine"; G.promptE = e; } },
+  exit(e, L) { if (near(e, L, 2)) { G.prompt = "Go on"; G.promptE = e; } },
   check(e, L) {
-    if (G.cp === e.id || !overlap(e, L)) return;
-    G.cp = e.id; G.cpx = e.x; G.cpy = e.y; L.hp = Math.min(MAXHP, L.hp + 2);
+    if (G.cp === e.id || !near(e, L, 1.2)) return;
+    G.cp = e.id; G.cpx = e.x; G.cpy = e.y; G.cpz = e.z + 1; L.hp = Math.min(MAXHP, L.hp + 2);
     sfx("check"); G.ui.toast("Reading lamp lit. You will wake here.");
   },
-  hint(e, L) { if (overlap(e, L) && (e.need === "" || G.has[e.need])) G.hint = e.text; },
+  // A hint covers its stretch of the hall from wall to wall.
+  hint(e, L) { if (Math.abs(L.x - e.x) < e.w / 2 && L.y < e.y + e.h && L.y + L.h > e.y && (e.need === "" || G.has[e.need])) G.hint = e.text; },
 };
 
 function use(e) {
@@ -547,7 +634,7 @@ function stepRewind() {
     for (let i = 0; i < s.list.length; i += 2) Object.assign(s.list[i], s.list[i + 1]);
     for (const e of G.ents) if (e.born > s.tick) { e.dead = true; e.deadTick = -1e9; }
     const L = G.lisa;
-    G.fx.spawn(L.x, L.y + 1, 0.4, 0, 0, 0.4, 0.5, 0.5, 0.9, 0.2);
+    G.fx.spawn(L.x, L.y + 1, L.z, 0, 0, 0, 0.4, 0.5, 0.5, 0.9, 0.2);
   }
   if (!G.snaps.length) {
     G.rew = 0;
@@ -573,7 +660,7 @@ export function tick(I) {
     if (!u) continue;
     e.t -= DT; if (e.hurt > 0) e.hurt -= DT;
     u(e, L);
-    if (e.enemy && !e.dead && e.s !== 8 && overlap(e, L)) hurtLisa(e.dmg, e.x);
+    if (e.enemy && !e.dead && e.s !== 8 && overlap(e, L)) hurtLisa(e.dmg, e.x, e.z);
   }
   if (I.useP && G.promptE && !L.dead) { use(G.promptE); return; }
   if (G.tick % 2 === 0) snapshot();
@@ -598,7 +685,7 @@ function compact() {
 // ---------------------------------------------------------------- drawing
 
 const NL = 6, pick = new Array(NL - 1), pickD = new Float32Array(NL - 1);
-const DYN = { missile: [0.5, 1, 0.3, 5], bolt: [1, 0.2, 0.1, 4], pillar: [1, 0.3, 0.1, 6], flame: [1, 0.3, 0.1, 6], boss: [0.9, 0.15, 0.1, 9], item: [0.5, 0.7, 0.15, 6], shock: [1, 0.25, 0.1, 4] };
+const DYN = { missile: [0.5, 1, 0.3, 6], bolt: [1, 0.2, 0.1, 5], pillar: [1, 0.3, 0.1, 7], flame: [1, 0.3, 0.1, 7], boss: [0.9, 0.15, 0.1, 10], item: [0.5, 0.7, 0.15, 7], shock: [1, 0.25, 0.1, 5] };
 
 function offer(d, x, y, z, r, g, b, rad) {
   let k = NL - 2;
@@ -607,6 +694,49 @@ function offer(d, x, y, z, r, g, b, rad) {
   pickD[k] = d; const p = pick[k]; p[0] = x; p[1] = y; p[2] = z; p[3] = r; p[4] = g; p[5] = b; p[6] = rad;
 }
 for (let i = 0; i < NL - 1; i++) pick[i] = new Float32Array(7);
+
+const camAt = new THREE.Vector3(), camTo = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
+
+// The camera rides behind Lisa. It swings round to follow the way she runs,
+// unless the player has just turned it by hand, and it stops short of
+// anything solid between it and her.
+function moveCamera(dt) {
+  const L = G.lisa, cam = G.cam, boss = G.boss && !G.boss.dead ? G.boss : null;
+  G.camHold = Math.max(0, G.camHold - dt);
+  if (G.camHold <= 0 && !L.dead) {
+    if (boss) G.cyaw += wrap(Math.atan2(boss.x - L.x, boss.z - L.z) - G.cyaw) * Math.min(1, dt * 1.6);
+    else if (Math.hypot(L.vx, L.vz) > 2) {
+      const diff = wrap(L.dir - G.cyaw);
+      // Running at the camera leaves it alone, so she can come back toward it.
+      if (Math.abs(diff) < 2.3) G.cyaw += diff * Math.min(1, dt * 1.3);
+    }
+  }
+  G.cyaw = wrap(G.cyaw);
+  const fx = Math.sin(G.cyaw), fz = Math.cos(G.cyaw), dist = G.sky ? 6.2 : 4.3;
+  const hx = L.x, hy = L.y + 1.3, hz = L.z;
+  // Walk out from her head toward where the camera wants to be and stop at the
+  // first block. If a low line is cut short, try looking down from higher up.
+  // When every line is blocked the camera goes inside the block: its faces
+  // are not drawn from behind, so she stays in view.
+  let k = 0, rise = 0;
+  for (const up of G.sky ? [1.9] : [1.2, 2.6, 4.2]) {
+    let q = 1;
+    for (let i = 1; i <= 12; i++) {
+      if (solidAt(hx - fx * dist * i / 12, hy + up * i / 12, hz - fz * dist * i / 12)) { q = (i - 1) / 12; break; }
+    }
+    if (q > k + 0.01) { k = q; rise = up; }
+    if (q > 0.8) break;
+  }
+  if (k < 0.55) { k = 0.75; rise = 2.6; }
+  camTo.set(hx - fx * dist * k, hy + rise * k, hz - fz * dist * k);
+  if (G.camFresh) { camAt.copy(camTo); G.camFresh = false; } else camAt.lerp(camTo, Math.min(1, dt * 9));
+  G.shake = Math.max(0, G.shake - dt);
+  const sh = G.shake * 0.3;
+  cam.position.set(camAt.x + (Math.random() - 0.5) * sh, camAt.y + (Math.random() - 0.5) * sh, camAt.z + (Math.random() - 0.5) * sh);
+  const lift = boss ? Math.max(0, Math.min(3, (boss.y - L.y) * 0.3)) : 0;
+  cam.lookAt(L.x + fx * 2, L.y + 1.25 + lift, L.z + fz * 2);
+  cam.updateMatrixWorld();
+}
 
 // Called once per displayed frame: moves the models, the camera and the lights.
 export function frame(dt) {
@@ -619,18 +749,12 @@ export function frame(dt) {
   G.flash = Math.max(0, G.flash - dt * 2.2);
   shared.uFlash.value = G.flash * (0.6 + 0.4 * Math.sin(t * 50));
 
-  const fx = Math.max(VIEW_X, Math.min(G.W - VIEW_X, L.x + L.face * 1.4));
-  const fy = Math.max(VIEW_Y, Math.min(G.sky ? 99 : G.H - 3.9, L.y + 1.4));
-  G.cx += (fx - G.cx) * Math.min(1, dt * 4.5); G.cy += (fy - G.cy) * Math.min(1, dt * 5);
-  G.shake = Math.max(0, G.shake - dt);
-  const sh = G.shake * 0.35;
-  cam.position.set(G.cx + (Math.random() - 0.5) * sh, G.cy + 0.5 + (Math.random() - 0.5) * sh, CAMZ);
-  cam.lookAt(G.cx, G.cy, 0);
+  moveCamera(dt);
 
   for (let i = 0; i < NL - 1; i++) pickD[i] = 1e9;
   for (const l of G.built.lights) {
-    const d = Math.abs(l.x - G.cx) + Math.abs(l.y - G.cy) * 0.5;
-    if (d > 22) continue;
+    const d = Math.abs(l.x - L.x) + Math.abs(l.y - L.y) * 0.5 + Math.abs(l.z - L.z) * 0.5;
+    if (d > 26) continue;
     const f = l.flick ? 0.82 + 0.18 * Math.sin(t * 17 + l.x * 3) * Math.sin(t * 7.3 + l.x) : 1;
     offer(d, l.x, l.y, l.z, l.r * f, l.g * f, l.b * f, l.rad);
   }
@@ -640,31 +764,35 @@ export function frame(dt) {
     const e = ents[i];
     let v = views.get(e);
     if (e.dead) { if (v) v.obj.visible = false; continue; }
-    const dx = Math.abs(e.x - G.cx);
-    if (dx > 24) continue;
+    const dx = Math.abs(e.x - L.x);
+    if (dx > 40) { if (v) v.obj.visible = false; continue; }
     if (!v) {
       const make = VIEWS[e.type];
       if (!make) continue;
-      v = make(e); views.set(e, v); G.scene.add(v.obj);
+      v = make(e, G); views.set(e, v); G.scene.add(v.obj);
+      // Glow cards are flat; note which ones must be kept turned toward the camera.
+      v.bb = []; v.obj.traverse((c) => { if (c.userData.bb) v.bb.push(c); });
     }
     v.obj.visible = true;
     v.update(e, t, dt, G);
+    for (const c of v.bb) c.quaternion.copy(c.parent.getWorldQuaternion(tmpQ).invert()).multiply(cam.quaternion);
     const dl = DYN[e.type];
-    if (dl && v.obj.visible) offer(dx * 0.6, e.x, e.y + 1, 1, dl[0], dl[1], dl[2], dl[3]);
+    if (dl && v.obj.visible) offer(dx * 0.6, e.x, e.y + 1, e.type === "flame" ? L.z : e.z, dl[0], dl[1], dl[2], dl[3]);
   }
 
   const P = shared.uLPos.value, C = shared.uLCol.value, R = shared.uLRad.value;
   const lk = L.cloakT > 0 ? 0.25 : 1;
-  P[0].set(L.x, L.y + 1.3, 2.2); C[0].set(0.75 * lk, 0.68 * lk, 0.8 * lk); R[0] = 5.5;
+  // A small light that travels with her, a little behind and above, so she is never lost.
+  P[0].set(L.x - Math.sin(G.cyaw) * 1.5, L.y + 2, L.z - Math.cos(G.cyaw) * 1.5); C[0].set(0.7 * lk, 0.64 * lk, 0.76 * lk); R[0] = 6;
   for (let i = 0; i < NL - 1; i++) {
     const p = pick[i];
     if (pickD[i] > 1e8) { C[i + 1].set(0, 0, 0); R[i + 1] = 1; continue; }
     P[i + 1].set(p[0], p[1], p[2]); C[i + 1].set(p[3], p[4], p[5]); R[i + 1] = p[6];
   }
 
-  G.lisaView.update(L, G.has, dt, t, G.sky ? 2.2 + Math.sin(t * 1.3) * 1.2 : 0);
-  if (L.cloakT > 0 && Math.random() < 0.5) G.fx.spawn(L.x + (Math.random() - 0.5) * 0.6, L.y + Math.random() * 1.7, 0.4, 0, 1, 0.4, 0.12, 0.3, 0.2, 0.7);
-  G.fx.update(dt);
+  G.lisaView.update(L, G.has, dt, t, G.sky ? 2.2 + Math.sin(t * 1.3) * 1.2 : 0, cam.quaternion);
+  if (L.cloakT > 0 && Math.random() < 0.5) G.fx.spawn(L.x + (Math.random() - 0.5) * 0.6, L.y + Math.random() * 1.7, L.z + (Math.random() - 0.5) * 0.6, 0, 1, 0, 0.4, 0.12, 0.3, 0.2, 0.7);
+  G.fx.update(dt, cam);
   const f = 0.85 + Math.sin(t * 23) * 0.1 + Math.sin(t * 7.1) * 0.05;
   decoMats().flameMat.uniforms.uTint.value.setScalar(f);
   if (G.built.blink) G.built.blink.visible = (t % 2) < 1;

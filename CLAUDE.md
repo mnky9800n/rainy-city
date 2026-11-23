@@ -30,27 +30,34 @@ from `main` by `.github/workflows/deploy.yml`.
 
 ## Hex Libris (`public/hex-libris/`)
 
-A static action platformer at rainy-city.com/hex-libris/, linked from the
-library's popup. Plain ES modules, no build step; three.js is vendored in
-`vendor/` because `public/` cannot import from `node_modules`. If you bump
-`three` in `package.json`, copy the two `three.*.min.js` files again.
+A static third-person 3D action platformer at rainy-city.com/hex-libris/,
+linked from the library's popup. Plain ES modules, no build step; three.js is
+vendored in `vendor/` because `public/` cannot import from `node_modules`. If
+you bump `three` in `package.json`, copy the two `three.*.min.js` files again.
 
-- The look follows Neyasnoe: photographs on low-poly bodies, dark rooms, neon.
-  `img/atlas.webp` holds every photo texture and is baked by
+- It is 3D with PS1 rendering (384x216, snapped vertices, affine textures,
+  per-vertex light) and Neyasnoe's look: photographs on low-poly bodies, dark
+  rooms, neon. Both were asked for by name; don't drift back to a side view
+  or to painted pixel art.
+- `img/atlas.webp` holds every photo texture and is baked by
   `tools/hex-libris/bake_atlas.py` from the walkthrough stills, Lisa's picture
   and SDXL images made by `tools/hex-libris/gen.py` (run on lambda-scalar,
   output kept in `~/scratch/hexlibris/out` there; the figures are then cut out
   with `rembg i` into a `cut/` folder beside them). Cell positions in the bake
   script must match the table `T` in `js/gfx.js`.
-- People and demons are front-view photos projected through tubes
-  (`Geo.tube`), so keep them turned mostly toward the camera.
-- Levels are built in code in `js/world.js` (x right, y up, ground top y = 3).
+- People and demons are front-view photos projected through tubes (`Geo.tube`).
+- Levels are halls of unit blocks built in code in `js/world.js`: x down the
+  hall, y up, z across it, ground top y = 3. A heading `dir` points along
+  (sin dir, cos dir) in x and z.
 - Every entity is a flat object of plain values. The three-second rewind
   depends on that: a snapshot is a shallow copy. Do not hang arrays, objects or
   meshes off an entity; models live in `G.views`.
 - Test hooks: `?lvl=0..4` starts on a floor, `&all=1` grants the three items,
   `&god=1` stops damage. `window.hex` exposes the game state and `tick`, so a
-  `./shoot -e` script can drive the simulation faster than real time.
+  `./shoot -e` script can drive the simulation faster than real time:
+  `tools/hex-libris/bot-traverse.js` walks a floor end to end and
+  `bot-mechanics.js` checks combat, rewind, gates, switches and the boss.
+  Run both on every floor after touching `game.js` or `world.js`.
 - Serve it with `python3 -m http.server --directory public` or `npm start`.
   It reads `/rain.mp3`, `/thunder.mp3`, `/fonts/` and the walkthrough stills
   by root-absolute path.

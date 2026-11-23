@@ -6,7 +6,7 @@
 import * as THREE from "../vendor/three.module.min.js";
 export { THREE };
 
-export const RW = 480, RH = 270;
+export const RW = 384, RH = 216;
 const CELL = 64, ATLAS = 1024, MAXL = 6;
 
 export function rng(seed) {
@@ -332,13 +332,12 @@ export function mesh(mat, fn, parent, x = 0, y = 0, z = 0) {
 
 // ---------------------------------------------------------------- particles
 
-// A fixed pool of glowing squares in one mesh. Nothing is allocated after
-// start; a dead particle is a zero-size quad.
+// A fixed pool of glowing squares in one mesh, each turned to face the camera.
+// Nothing is allocated after start; a dead particle is a zero-size quad.
 export class Particles {
-  constructor(n = 220) {
+  constructor(n = 240) {
     this.n = n; this.next = 0;
-    this.d = new Float32Array(n * 8); // x y vx vy life maxLife size grav
-    this.z = new Float32Array(n);
+    this.d = new Float32Array(n * 10); // x y z vx vy vz life maxLife size grav
     const g = new Geo();
     for (let i = 0; i < n; i++) g.quad([0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], T.glow, WHITE, 1);
     this.geo = g.build();
@@ -349,34 +348,37 @@ export class Particles {
     this.mesh.frustumCulled = false;
     this.live = 0;
   }
-  spawn(x, y, z, vx, vy, life, size, r, g, b, grav = 0) {
+  spawn(x, y, z, vx, vy, vz, life, size, r, g, b, grav = 0) {
     const i = this.next; this.next = (i + 1) % this.n;
-    const d = this.d, o = i * 8;
-    d[o] = x; d[o + 1] = y; d[o + 2] = vx; d[o + 3] = vy; d[o + 4] = life; d[o + 5] = life; d[o + 6] = size; d[o + 7] = grav;
-    this.z[i] = z; this.rgb[i * 3] = r; this.rgb[i * 3 + 1] = g; this.rgb[i * 3 + 2] = b;
+    const d = this.d, o = i * 10;
+    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = vx; d[o + 4] = vy; d[o + 5] = vz; d[o + 6] = life; d[o + 7] = life; d[o + 8] = size; d[o + 9] = grav;
+    this.rgb[i * 3] = r; this.rgb[i * 3 + 1] = g; this.rgb[i * 3 + 2] = b;
   }
-  burst(x, y, n, speed, life, size, r, g, b, grav = 0) {
+  burst(x, y, z, n, speed, life, size, r, g, b, grav = 0) {
     for (let k = 0; k < n; k++) {
-      const a = Math.random() * 6.283, s = speed * (0.3 + Math.random() * 0.7);
-      this.spawn(x, y, 0.3, Math.cos(a) * s, Math.sin(a) * s, life * (0.5 + Math.random() * 0.5), size, r, g, b, grav);
+      const a = Math.random() * 6.283, u = Math.random() * 2 - 1, h = Math.sqrt(1 - u * u), s = speed * (0.3 + Math.random() * 0.7);
+      this.spawn(x, y, z, Math.cos(a) * h * s, u * s, Math.sin(a) * h * s, life * (0.5 + Math.random() * 0.5), size, r, g, b, grav);
     }
   }
-  clear() { for (let i = 0; i < this.n; i++) this.d[i * 8 + 4] = 0; }
-  update(dt) {
-    const d = this.d, P = this.pos.array, C = this.col.array;
+  clear() { for (let i = 0; i < this.n; i++) this.d[i * 10 + 6] = 0; }
+  update(dt, cam) {
+    const d = this.d, P = this.pos.array, C = this.col.array, m = cam.matrixWorld.elements;
+    const rx = m[0], ry = m[1], rz = m[2], ux = m[4], uy = m[5], uz = m[6];
     let live = 0;
     for (let i = 0; i < this.n; i++) {
-      const o = i * 8, p = i * 12, c = i * 16;
+      const o = i * 10, p = i * 12, c = i * 16;
       let s = 0, k = 0;
-      if (d[o + 4] > 0) {
-        d[o + 4] -= dt; d[o + 3] -= d[o + 7] * dt; d[o] += d[o + 2] * dt; d[o + 1] += d[o + 3] * dt;
-        k = Math.max(0, d[o + 4] / d[o + 5]); s = d[o + 6] * (0.4 + 0.6 * k); live++;
+      if (d[o + 6] > 0) {
+        d[o + 6] -= dt; d[o + 4] -= d[o + 9] * dt; d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt;
+        k = Math.max(0, d[o + 6] / d[o + 7]); s = d[o + 8] * (0.4 + 0.6 * k); live++;
       }
-      const x = d[o], y = d[o + 1], z = this.z[i];
-      P[p] = x - s; P[p + 1] = y - s; P[p + 2] = z; P[p + 3] = x + s; P[p + 4] = y - s; P[p + 5] = z;
-      P[p + 6] = x + s; P[p + 7] = y + s; P[p + 8] = z; P[p + 9] = x - s; P[p + 10] = y + s; P[p + 11] = z;
-      const r = this.rgb[i * 3] * k, g = this.rgb[i * 3 + 1] * k, b = this.rgb[i * 3 + 2] * k;
-      for (let v = 0; v < 4; v++) { C[c + v * 4] = r; C[c + v * 4 + 1] = g; C[c + v * 4 + 2] = b; }
+      const x = d[o], y = d[o + 1], z = d[o + 2];
+      for (let v = 0; v < 4; v++) {
+        const a = v === 0 || v === 3 ? -s : s, b = v < 2 ? -s : s;
+        P[p + v * 3] = x + rx * a + ux * b; P[p + v * 3 + 1] = y + ry * a + uy * b; P[p + v * 3 + 2] = z + rz * a + uz * b;
+      }
+      const r = this.rgb[i * 3] * k, g = this.rgb[i * 3 + 1] * k, bl = this.rgb[i * 3 + 2] * k;
+      for (let v = 0; v < 4; v++) { C[c + v * 4] = r; C[c + v * 4 + 1] = g; C[c + v * 4 + 2] = bl; }
     }
     // Skip the upload when nothing moved this frame and nothing moved last frame.
     if (live || this.live) { this.pos.needsUpdate = true; this.col.needsUpdate = true; }
@@ -447,7 +449,7 @@ export class Cloth {
       const d = Math.hypot(dx, dy, dz);
       if (d > maxLen) { const s = maxLen / d; pos[o] = pos[up] + dx * s; pos[o + 1] = pos[up + 1] + dy * s; pos[o + 2] = pos[up + 2] + dz * s; }
       // A teleport (respawn, rewind) would otherwise leave a streak across the room.
-      if (Math.abs(pos[o] - tgt[o]) + Math.abs(pos[o + 1] - tgt[o + 1]) > 1.5) { for (let a = 0; a < 3; a++) prev[o + a] = pos[o + a] = tgt[o + a]; }
+      if (Math.abs(pos[o] - tgt[o]) + Math.abs(pos[o + 1] - tgt[o + 1]) + Math.abs(pos[o + 2] - tgt[o + 2]) > 1.5) { for (let a = 0; a < 3; a++) prev[o + a] = pos[o + a] = tgt[o + a]; }
     }
     const P = this.mesh.geometry.attributes.position, N = this.mesh.geometry.attributes.normal;
     _a.setFromMatrixPosition(this.anchor.matrixWorld);

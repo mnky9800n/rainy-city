@@ -70,10 +70,10 @@ export function makeLisa(scene) {
   // Joint angles ease toward their targets so a change of state never snaps.
   const J = { legL: 0, legR: 0, kneeL: 0, kneeR: 0, armL: 0, armR: 0, elbL: 0, elbR: 0, lean: 0, spread: 0, twist: 0, drop: 0 };
   const K = { ...J };
-  let yaw = 0.75, phase = 0;
+  let yaw = Math.PI / 2, phase = 0;
 
-  function update(e, has, dt, t, wind) {
-    const sp = Math.abs(e.vx);
+  function update(e, has, dt, t, wind, camQ) {
+    const sp = Math.hypot(e.vx, e.vz);
     for (const k in K) K[k] = 0;
     if (e.dead) {
       K.lean = -1.45; K.drop = 0.6; K.spread = 1.1; K.kneeL = 0.5;
@@ -101,8 +101,11 @@ export function makeLisa(scene) {
     const rate = Math.min(1, dt * (e.atkT > 0 ? 40 : 18));
     for (const k in J) J[k] += (K[k] - J[k]) * rate;
 
-    yaw += ((e.dead ? yaw : e.face * 0.75) - yaw) * Math.min(1, dt * 12);
-    root.position.set(e.x, e.y, 0);
+    // Turn to the heading by the shorter way round.
+    let turn = e.dead ? 0 : (e.dir - yaw) % 6.2832;
+    if (turn > 3.1416) turn -= 6.2832; else if (turn < -3.1416) turn += 6.2832;
+    yaw += turn * Math.min(1, dt * 14);
+    root.position.set(e.x, e.y, e.z);
     root.rotation.y = yaw;
     body.position.y = 0.86 - J.drop;
     body.rotation.x = J.lean;
@@ -122,9 +125,10 @@ export function makeLisa(scene) {
     palms.visible = e.castT > 0;
 
     root.updateMatrixWorld(true);
+    if (palms.visible) palms.quaternion.copy(root.quaternion).invert().multiply(camQ);
     skirt.update(dt, wind); hair.update(dt, wind);
     if (has.cloak) cloak.update(dt, wind);
   }
 
-  return { root, update, reset() { skirt.reset(); hair.reset(); cloak.reset(); yaw = 0.75; } };
+  return { root, update, reset() { skirt.reset(); hair.reset(); cloak.reset(); yaw = Math.PI / 2; } };
 }
