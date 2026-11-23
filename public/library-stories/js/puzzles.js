@@ -1,6 +1,6 @@
 // The puzzles. Each one takes over the screen with its own still view of the
 // place it sits in, the way Myst does it. The views are the library's own
-// renders from the after-hours walkthrough, with the cult's red laid over
+// renders from the library-stories walkthrough, with the cult's red laid over
 // them until the puzzle comes right.
 
 import { sfx } from "./audio.js";

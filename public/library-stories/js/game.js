@@ -17,7 +17,7 @@ export const DT = 1 / 60, MAXHP = 8, MAXMANA = 8;
 const GRAV = 60, RUN = 7.6, JUMP = 17, JUMP2 = 15, MAXFALL = 28, DASH = 21, EPS = 1e-4, PI = Math.PI;
 const SNAPS = 90; // one every other step, so three seconds
 export const CLOAK_CD = 6, REW_CD = 9;
-const SAVE_KEY = "after-hours-save-1";
+const SAVE_KEY = "library-stories-save-1";
 
 export const G = {
   li: 0, L: null, W: 0, H: 0, D: 0, grid: null, dyn: new Map(), ents: [], views: new Map(), lisa: null,
