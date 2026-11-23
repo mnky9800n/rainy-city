@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Hex Libris: Rainy City Public Library</title>
+<meta name="description" content="The Followers of Baal have taken the Rainy City Public Library. Lisa wants it back. An action platformer.">
+<link rel="icon" href="/favicon.png">
+<style>
+/* A standalone page, like /library-walkthrough: public/ cannot reach
+   src/index.css, so the fonts are loaded from /fonts directly. */
+@font-face { font-family: "ChicagoFLF"; src: url("/fonts/ChicagoFLF.woff2") format("woff2"), url("/fonts/ChicagoFLF.woff") format("woff"); font-display: swap; }
+@font-face { font-family: "ChiKareGo2"; src: url("/fonts/ChiKareGo2.woff2") format("woff2"), url("/fonts/ChiKareGo2.woff") format("woff"); font-display: swap; }
+
+:root { --lisa: #9a7cff; --lisa2: #5a78f0; --magic: #c8f04a; --magic2: #f0d84a; --evil: #e0241a; --ink: #f4e9c8; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: #05040a; overflow: hidden; }
+body { display: flex; align-items: center; justify-content: center; font-family: "ChicagoFLF", "Geneva", monospace; color: var(--ink);
+  -webkit-user-select: none; user-select: none; touch-action: none; }
+
+/* Everything inside the stage is sized in em, and main.js sets the font size
+   to eight screen pixels per game pixel times the scale. One game pixel is
+   0.125em. */
+#stage { position: relative; width: 48em; height: 27em; overflow: hidden; background: #000; font-size: 16px; }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+[hidden] { display: none !important; }
+.t { font-size: 1em; line-height: 1.25; text-shadow: 0.125em 0.125em 0 #000; }
+
+#hud { position: absolute; inset: 0; pointer-events: none; }
+#bars { position: absolute; left: 1em; top: 0.9em; }
+.pips { display: flex; gap: 0.125em; margin-bottom: 0.25em; }
+.pips i { width: 0.75em; height: 0.75em; background: #1a1630; border: 0.125em solid #000; }
+#hp i.on { background: linear-gradient(var(--lisa), var(--lisa2)); }
+#mp i { height: 0.5em; }
+#mp i.on { background: linear-gradient(var(--magic2), var(--magic)); }
+#items { display: flex; gap: 0.25em; margin-top: 0.4em; }
+#items b { position: relative; width: 2em; height: 2em; border: 0.125em solid #000; background: #1a1630; font-size: 1em; font-weight: normal;
+  display: flex; align-items: center; justify-content: center; color: var(--magic); overflow: hidden; }
+#items b u { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.75); text-decoration: none; }
+#items b.live { background: #3a2a7a; color: #fff; }
+#tr { position: absolute; right: 1em; top: 0.9em; color: var(--magic2); }
+#boss { position: absolute; left: 12em; right: 12em; bottom: 1em; height: 1em; border: 0.125em solid #000; background: #1a0608; }
+#boss i { display: block; height: 100%; background: linear-gradient(#ff5a3a, #8a0a0a); }
+#boss span { position: absolute; left: 0; right: 0; top: -1.4em; text-align: center; font-size: 0.9em; color: var(--evil); text-shadow: 0.125em 0.125em 0 #000; }
+#hint { position: absolute; left: 4em; right: 4em; bottom: 2.6em; text-align: center; color: var(--ink); }
+#prompt { position: absolute; left: 0; right: 0; top: 7.2em; text-align: center; color: var(--magic); }
+#toast { position: absolute; left: 6em; right: 6em; top: 4em; text-align: center; color: var(--magic2); opacity: 0; }
+#toast.go { animation: toast 4s linear; }
+@keyframes toast { 0% { opacity: 0; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+#lvl { position: absolute; left: 0; right: 0; top: 10em; text-align: center; font-size: 2em; letter-spacing: 0.1em; color: var(--ink); opacity: 0; text-shadow: 0.125em 0.125em 0 var(--evil); }
+#lvl.go { animation: toast 3.2s linear; }
+#dead { position: absolute; left: 0; right: 0; top: 11em; text-align: center; font-size: 1.4em; color: var(--magic); animation: pulse 0.5s infinite alternate; }
+@keyframes pulse { from { opacity: 0.5; } to { opacity: 1; } }
+#rew { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; opacity: 0;
+  background: repeating-linear-gradient(to bottom, rgba(200, 240, 74, 0.28) 0, rgba(200, 240, 74, 0.28) 0.125em, rgba(240, 216, 74, 0.08) 0.125em, rgba(240, 216, 74, 0.08) 0.375em); }
+#rew.on { opacity: 1; }
+#rew.on::after { content: "\25C0\25C0  3"; position: absolute; right: 1em; top: 0.8em; font-size: 1.5em; color: var(--magic); }
+
+#pzbar { position: absolute; inset: 0; pointer-events: none; }
+#pzbar h2 { position: absolute; left: 0; right: 0; top: 0.5em; margin: 0; text-align: center; font-size: 1.3em; font-weight: normal; color: var(--ink); text-shadow: 0.125em 0.125em 0 #000; }
+#pzbar p { position: absolute; left: 3em; right: 3em; bottom: 0.4em; margin: 0; text-align: center; font-family: "ChiKareGo2", "Geneva", sans-serif; font-size: 1.15em; line-height: 1.15; text-shadow: 0.1em 0.1em 0 #000; }
+#pzbar span { position: absolute; left: 1em; top: 0.7em; font-size: 0.8em; color: var(--magic); }
+
+#dialog { position: absolute; left: 5em; right: 5em; bottom: 1.5em; padding: 1em 1.25em 1.6em; background: rgba(8, 6, 20, 0.94); border: 0.125em solid var(--lisa);
+  box-shadow: 0 0 0 0.125em #000, 0.375em 0.375em 0 rgba(0, 0, 0, 0.6); cursor: pointer; }
+#dialog p { margin: 0; white-space: pre-line; font-family: "ChiKareGo2", "Geneva", sans-serif; font-size: 1.3em; line-height: 1.15; }
+#dialog span { position: absolute; right: 1em; bottom: 0.4em; font-size: 0.8em; color: var(--magic); animation: pulse 0.5s infinite alternate; }
+
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1.5em 3em; background: rgba(5, 4, 12, 0.86); }
+#title { background: linear-gradient(rgba(30, 0, 8, 0.55), rgba(4, 3, 14, 0.92)), url("/library-walkthrough/img/plaza_n.png") center / cover; image-rendering: pixelated; }
+h1 { margin: 0; font-size: 5em; font-weight: normal; letter-spacing: 0.08em; line-height: 1; color: var(--ink); text-shadow: 0.06em 0.06em 0 var(--evil), -0.03em -0.03em 0 var(--lisa2); }
+.sub { margin: 0.4em 0 1.6em; font-size: 1.1em; color: var(--lisa); text-shadow: 0.125em 0.125em 0 #000; }
+.screen p { margin: 0 0 0.9em; max-width: 34em; font-family: "ChiKareGo2", "Geneva", sans-serif; font-size: 1.4em; line-height: 1.2; text-shadow: 0.1em 0.1em 0 #000; }
+.screen small { font-size: 0.85em; color: #8f89b8; line-height: 1.5; }
+button { font: inherit; font-size: 1.2em; color: var(--ink); background: #1a1630; border: 0.125em solid var(--lisa); padding: 0.4em 1.2em; margin: 0.25em; cursor: pointer; box-shadow: 0.2em 0.2em 0 #000; }
+button:hover, button:focus { background: var(--lisa); color: #000; outline: none; }
+a { color: var(--magic); }
+.keys { display: grid; grid-template-columns: auto auto; gap: 0.15em 1.5em; text-align: left; font-size: 1em; margin-bottom: 1em; }
+.keys b { color: var(--magic); font-weight: normal; }
+
+#touch { position: absolute; inset: 0; pointer-events: none; }
+#touch b { position: absolute; width: 5.4em; height: 5.4em; border-radius: 50%; border: 0.125em solid rgba(154, 124, 255, 0.7); background: rgba(20, 16, 48, 0.45); font-weight: normal;
+  display: flex; align-items: center; justify-content: center; pointer-events: auto; color: var(--ink); font-size: 0.9em; }
+#touch b.small { width: 4em; height: 4em; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" width="384" height="216"></canvas>
+  <canvas id="pz" width="384" height="216" hidden></canvas>
+  <div id="rew"></div>
+
+  <div id="hud" hidden>
+    <div id="bars"><div id="hp" class="pips"></div><div id="mp" class="pips"></div>
+      <div id="items"><b id="i-book" title="Magic missile">C</b><b id="i-charm" title="Turn back time">R<u></u></b><b id="i-cloak" title="Cloak of darkness">V<u></u></b></div></div>
+    <div id="tr" class="t"></div>
+    <div id="boss" hidden><i></i><span>MEPHISTOPHELES</span></div>
+    <div id="hint" class="t"></div>
+    <div id="prompt" class="t"></div>
+    <div id="toast" class="t"></div>
+    <div id="lvl"></div>
+    <div id="dead" hidden>R: turn it back</div>
+  </div>
+
+  <div id="pzbar" hidden><span>Esc: step back</span><h2></h2><p></p></div>
+  <div id="dialog" hidden><p></p><span>Enter</span></div>
+
+  <div id="touch" hidden>
+    <b data-k="left" style="left:1em;bottom:1.5em">&#9664;</b>
+    <b data-k="right" style="left:7.2em;bottom:1.5em">&#9654;</b>
+    <b data-k="down" class="small" style="left:4.8em;bottom:7.4em">&#9660;</b>
+    <b data-k="jump" style="right:1em;bottom:1.5em">JUMP</b>
+    <b data-k="atk" style="right:7.2em;bottom:1.5em">HIT</b>
+    <b data-k="dash" class="small" style="right:1em;bottom:7.6em">DASH</b>
+    <b data-k="cast" class="small" style="right:5.6em;bottom:7.6em">RAY</b>
+    <b data-k="use" class="small" style="right:10.2em;bottom:7.6em">USE</b>
+    <b data-k="cloak" class="small" style="right:1em;bottom:12.2em">CLOAK</b>
+    <b data-k="rew" class="small" style="right:5.6em;bottom:12.2em">BACK</b>
+  </div>
+
+  <div id="title" class="screen">
+    <h1>HEX LIBRIS</h1>
+    <div class="sub">Rainy City Public Library, after closing</div>
+    <div><button id="b-cont" hidden>Continue</button><button id="b-new">New game</button></div>
+    <p></p>
+    <small>Enter to start &middot; M mutes the sound<br><a href="/">&larr; back to Rainy City</a></small>
+  </div>
+
+  <div id="story" class="screen" hidden><p id="story-p"></p><small>Enter</small></div>
+
+  <div id="pause" class="screen" hidden>
+    <div class="sub">PAUSED</div>
+    <div class="keys">
+      <b>Arrows / A D</b><span>run</span>
+      <b>Space / Z</b><span>jump, and again in the air; off walls too</span>
+      <b>Down + jump</b><span>drop through a shelf</span>
+      <b>X / J</b><span>swing the book (three in a row hits harder)</span>
+      <b>Shift / L</b><span>dash, and nothing can hit you while you do</span>
+      <b>C / K</b><span>magic missile, once you have the book</span>
+      <b>R / U</b><span>turn back three seconds, once you have the charm</span>
+      <b>V / I</b><span>the cloak of darkness, once you have it</span>
+      <b>E / Up</b><span>read, examine, go through a door</span>
+    </div>
+    <div><button id="b-resume">Back to it</button><button id="b-quit">Title screen</button></div>
+  </div>
+
+  <div id="end" class="screen" hidden>
+    <div class="sub">THE HEX LIFTS</div>
+    <p>Mephistopheles comes apart in the rain, and the wind takes what is left of him out over the harbour.</p>
+    <p>Downstairs the doors unseal one after another. The charm, the book and the cloak go back in the vault, and Lisa writes one line in the Record of the Rain.</p>
+    <p id="end-p"></p>
+    <div><button id="b-again">Title screen</button></div>
+  </div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
