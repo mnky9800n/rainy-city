@@ -136,6 +136,7 @@ export function resetEnts() {
     onGround: false, hitX: 0, hitZ: 0, hitCeil: false, dead: false, deadT: 0, born: 0, deadTick: 0,
     inv: 0, dodge: 0, stun: 0, lockT: 0, atkT: 0, castT: 0, castCd: 0, dashT: 0, dashCd: 0, cloakT: 0, cloakCd: 0, rewCd: 0,
     jbuf: 0, coy: 0, air: 1, cut: false, wall: 0, swing: 0, combo: 0, comboT: 0,
+    hang: 0, hangT: 0, hangY: 0, hangX: 0, hangZ: 0, grabCd: 0, gy: G.cpy,
   };
   G.ents.push(L);
   G.L.map.objs.forEach((o, i) => {
@@ -234,7 +235,7 @@ const aim = (e, L) => { e.dir = Math.atan2(L.x - e.x, L.z - e.z); };
 export function hurtLisa(dmg, fromX, fromZ) {
   const L = G.lisa;
   if (L.dead || L.inv > 0 || L.dodge > 0 || L.cloakT > 0 || G.god) return false;
-  L.hp -= dmg; L.inv = 1.1; L.stun = 0.26; L.dashT = 0;
+  L.hp -= dmg; L.inv = 1.1; L.stun = 0.26; L.dashT = 0; L.hang = 0;
   const dx = L.x - fromX, dz = L.z - fromZ, d = Math.hypot(dx, dz) || 1;
   L.vx = dx / d * 7; L.vz = dz / d * 7; L.vy = 8.5;
   G.shake = Math.max(G.shake, 0.35);
@@ -300,9 +301,10 @@ function tickLisa(L, I) {
   if (L.atkT > 0) L.atkT -= dt; if (L.castT > 0) L.castT -= dt; if (L.castCd > 0) L.castCd -= dt; if (L.dashCd > 0) L.dashCd -= dt;
   if (L.cloakT > 0) L.cloakT -= dt; if (L.cloakCd > 0) L.cloakCd -= dt; if (L.rewCd > 0) L.rewCd -= dt;
   if (L.jbuf > 0) L.jbuf -= dt; if (L.coy > 0) L.coy -= dt;
-  if (L.comboT > 0) L.comboT -= dt;
+  if (L.comboT > 0) L.comboT -= dt; if (L.grabCd > 0) L.grabCd -= dt;
   if (L.dead) { L.deadT += dt; L.vx *= 0.9; L.vz *= 0.9; L.vy = Math.max(-MAXFALL, L.vy - GRAV * dt); moveBody(L); return; }
   L.px = L.x; L.pz = L.z;
+  if (L.hang) { hang(L, I); return; }
 
   // Turn the stick into a direction in the world.
   const cf = Math.sin(G.cyaw), cz = Math.cos(G.cyaw);
@@ -322,7 +324,7 @@ function tickLisa(L, I) {
   }
 
   if (I.jumpP) L.jbuf = 0.13;
-  if (L.onGround) { L.coy = 0.1; L.air = 1; }
+  if (L.onGround) { L.coy = 0.1; L.air = 1; L.gy = L.y; }
   if (L.jbuf > 0 && L.stun <= 0) {
     if (L.coy > 0) { L.vy = JUMP; L.coy = 0; L.jbuf = 0; L.cut = false; L.dashT = 0; sfx("jump"); }
     else if (L.air > 0) {
@@ -361,9 +363,44 @@ function tickLisa(L, I) {
 
   const fall = L.vy;
   moveBody(L);
+  if (!L.onGround && L.vy < 3 && (L.hitX || L.hitZ) && L.grabCd <= 0 && L.stun <= 0 && L.dashT <= 0) grab(L);
   if (L.onGround && fall < -14) { G.fx.burst(L.x, L.y, L.z, 5, 3, 0.3, 0.1, 0.5, 0.5, 0.6); sfx("land"); }
   if (block(Math.floor(L.x), Math.floor(L.y + 0.25), Math.floor(L.z)) === SPIKE && hurtLisa(1, L.x - Math.sin(L.dir), L.z - Math.cos(L.dir))) L.vy = 13;
   warp(L);
+}
+
+// Catching a ledge. She has jumped at a wall and is no longer rising: if the
+// top of it is within reach of her hands, with room to stand on it, she
+// takes hold. A ledge has to be one she could have reached with both jumps
+// from where she last stood, so a drop meant to be one way stays one way.
+const REACH = 1.9, CLIMB = 0.5;
+function grab(L) {
+  const dx = L.hitX, dz = dx ? 0 : L.hitZ, bx = Math.floor(L.x + dx * (L.w / 2 + 0.3)), bz = Math.floor(L.z + dz * (L.w / 2 + 0.3));
+  for (let ty = Math.floor(L.y + 1.1); ty <= Math.floor(L.y + 2.15); ty++) {
+    if (!solidV(bx, ty, bz) || solidV(bx, ty + 1, bz)) continue;
+    const top = ty + 1;
+    if (top - L.gy > 4.4 || hits(L, L.x + dx * 0.8, top, L.z + dz * 0.8) || hits(L, L.x, top - REACH, L.z)) return;
+    L.hang = 1; L.hangT = 0; L.hangY = top; L.hangX = L.x; L.hangZ = L.z; L.y = top - REACH;
+    L.vx = L.vy = L.vz = 0; L.dir = Math.atan2(dx, dz); L.air = 1; L.atkT = 0; L.onGround = false; sfx("land");
+    return;
+  }
+}
+// Hanging by her hands (1), then pulling herself up and over (2).
+function hang(L, I) {
+  const fx = Math.round(Math.sin(L.dir)), fz = Math.round(Math.cos(L.dir));
+  L.vx = L.vy = L.vz = 0; L.hangT += DT;
+  if (L.hang === 1) {
+    // What the wall was may have gone: a seal breaking, time turned back.
+    if (!solidAt(L.hangX + fx * 0.8, L.hangY - 0.5, L.hangZ + fz * 0.8)) { L.hang = 0; return; }
+    const cf = Math.sin(G.cyaw), cz = Math.cos(G.cyaw), push = (cf * I.mz - cz * I.mx) * fx + (cz * I.mz + cf * I.mx) * fz;
+    if (I.jumpP || (push > 0.5 && L.hangT > 0.25)) { L.hang = 2; L.hangT = 0; sfx("jump"); }
+    else if (I.dashP || (push < -0.5 && L.hangT > 0.15)) { L.hang = 0; L.grabCd = 0.45; }
+    return;
+  }
+  // Up until her feet clear the edge, then forward onto it.
+  const k = Math.min(1, L.hangT / CLIMB), up = Math.min(1, k / 0.65), on = Math.max(0, (k - 0.65) / 0.35);
+  L.y = L.hangY - REACH * (1 - up); L.x = L.hangX + fx * 0.8 * on; L.z = L.hangZ + fz * 0.8 * on;
+  if (k >= 1) { L.hang = 0; L.onGround = true; L.gy = L.y; L.coy = 0.1; }
 }
 
 // A missile or a ray finding one of the cult's sigils on a wall.

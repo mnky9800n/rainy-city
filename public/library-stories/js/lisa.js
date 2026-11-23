@@ -101,6 +101,17 @@ export function makeLisa(scene) {
     let still = false;
     if (e.dead) {
       K.lean = -1.45; K.drop = 0.6; K.spread = 1.1; K.kneeL = 0.5; K.headX = -0.3; K.footL = K.footR = 0.5;
+    } else if (e.hang === 1) {
+      // hanging from a ledge by both hands, legs swinging a little
+      const sw = Math.sin(t * 2.3) * 0.08;
+      K.armL = K.armR = -3.05; K.armLz = K.armRz = 0.06; K.elbL = K.elbR = -0.08; K.handL = K.handR = -0.5;
+      K.legL = 0.1 + sw; K.legR = 0.02 - sw; K.kneeL = 0.25; K.kneeR = 0.4; K.footL = K.footR = 0.5; K.headX = -0.35; K.spine = -0.06;
+    } else if (e.hang === 2) {
+      // pulling up: the arms come down past her sides and a knee goes over the edge
+      const p = Math.min(1, e.hangT / 0.5);
+      K.armL = K.armR = -3.05 + p * 3.3; K.elbL = K.elbR = -1.5 * Math.sin(p * Math.PI); K.armLz = K.armRz = 0.2;
+      K.legL = -1.5 * Math.sin(p * Math.PI); K.kneeL = 1.7 * Math.sin(p * Math.PI); K.legR = 0.3 * (1 - p); K.kneeR = 0.3;
+      K.lean = 0.5 * Math.sin(p * Math.PI); K.headX = -0.2;
     } else if (e.dashT > 0) {
       K.lean = 0.95; K.legL = -1.0; K.legR = 0.7; K.kneeR = 0.9; K.armL = 1.2; K.armR = 1.2; K.footL = K.footR = 0.6; K.headX = -0.4;
     } else if (!e.onGround) {
@@ -146,7 +157,7 @@ export function makeLisa(scene) {
         f[1](q / f[0], t, (k, v) => { K[k] += (v - K[k]) * w; });
       }
     }
-    const rate = Math.min(1, dt * (e.atkT > 0 ? 40 : 18));
+    const rate = Math.min(1, dt * (e.atkT > 0 || e.hang ? 40 : 18));
     for (const k in J) J[k] += (K[k] - J[k]) * rate;
 
     root.position.set(e.x, e.y, e.z);

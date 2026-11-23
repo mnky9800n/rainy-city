@@ -20,7 +20,7 @@ export function audioStart() {
   rainEl = new Audio("/rain.mp3"); rainEl.loop = true; rainEl.volume = 0.3; rainEl.play().catch(() => {});
   thunderEl = new Audio("/thunder.mp3"); thunderEl.volume = 0.45;
   nextT = ctx.currentTime + 0.5;
-  timer = setInterval(music, 120);
+  timer = setInterval(music, 250);
 }
 
 export function setMuted(m) {
@@ -86,21 +86,26 @@ export function sfx(name) {
   S[name]();
 }
 
-// A slow walk through a dark scale over a drone. mood 1 is the roof.
-const SCALE = [146.83, 155.56, 174.61, 196, 220, 233.08, 261.63, 293.66, 311.13, 349.23];
-let at = 4;
+// No tune. A low drone that swells and fades under the rain, a colder note
+// drifting in over it now and then, and once in a long while something far
+// off in the building. mood 1 is the roof, where a slow pulse joins it.
+function pad(type, f, dur, vol, delay, out = master) {
+  const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.45); g.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.05);
+}
+const LOW = [36.71, 36.71, 38.89, 32.7], AIR = [293.66, 311.13, 349.23, 440, 466.16];
 function music() {
   if (!ctx || muted) return;
-  const beat = mood ? 0.26 : 0.4;
+  const gap = mood ? 5 : 7;
   while (nextT < ctx.currentTime + 0.3) {
-    const d = nextT - ctx.currentTime;
-    if (step % 16 === 0) { tone("sawtooth", 73.42, 73.42, beat * 15, 0.035, d); tone("sine", 36.71, 36.71, beat * 15, 0.12, d); }
-    if (step % 8 === 4 && !mood) tone("sine", 110, 110, beat * 6, 0.05, d);
-    if (mood && step % 2 === 0) tone("sine", 90, 40, 0.15, 0.3, d);
-    if (Math.random() < (mood ? 0.6 : 0.35)) {
-      at = Math.max(0, Math.min(SCALE.length - 1, at + ((Math.random() * 5) | 0) - 2));
-      tone("triangle", SCALE[at] * 2, SCALE[at] * 2, beat * 3, 0.05, d, echo);
-    }
-    step++; nextT += beat;
+    const d = nextT - ctx.currentTime, f = LOW[(Math.random() * LOW.length) | 0], len = gap * 2.2;
+    // two sines a hair apart, so the drone beats slowly against itself
+    pad("sine", f, len, 0.16, d); pad("sine", f * 2 + 0.35, len, 0.06, d); pad("triangle", f * 3 - 0.2, len, 0.012, d);
+    if (Math.random() < 0.45) pad("sine", AIR[(Math.random() * AIR.length) | 0] * (Math.random() < 0.3 ? 2 : 1), gap * 1.4, 0.014, d + Math.random() * gap, echo);
+    if (Math.random() < 0.15) { const at = d + Math.random() * gap; noise(1.8, 0.05, "lowpass", 180, 50, at); tone("sine", 62, 40, 1.6, 0.1, at); }
+    if (mood) for (let k = 0; k < gap / 1.25; k++) tone("sine", 70, 38, 0.3, 0.2, d + k * 1.25);
+    step++; nextT += gap;
   }
 }

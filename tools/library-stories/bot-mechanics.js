@@ -28,6 +28,12 @@
     put(17, 6, 25.5); go(17, 9, 300); out.stairsY = r1(L.y);
     // the office wall gives when pushed, and the closet behind it has something in it
     put(4.5, 6, 19.5); go(4.5, 20.4, 60); run(2); out.push = G.prompt; step({ useP: true }); const tr = G.treasure; go(4.5, 25.5, 200); out.hidden = G.treasure - tr;
+    // one jump at the mezzanine wall: she catches the edge four blocks up, hangs, and climbs
+    L = put(31.5, 6, 13.5); step({ mx: -1, jumpP: true, jump: true }); run(50, () => ({ mx: -1, jump: true }));
+    const hung = [L.hang, r1(L.y)]; run(30); step({ jumpP: true }); run(40);
+    out.ledge = { hung, still: L.hang, y: r1(L.y), z: r1(L.z), ground: L.onGround };
+    // and lets go when she pulls back
+    put(31.5, 6, 13.5); step({ mx: -1, jumpP: true, jump: true }); run(50, () => ({ mx: -1, jump: true })); run(20, () => ({ mx: 1 })); run(40); out.letGo = [L.hang, r1(L.y)];
     // combat: the enemy is off to one side and she turns to it
     put(40, 6, 40); const c = find("cultist"); c.x = 40.8; c.z = 40.9; c.y = 6; c.s = 3; c.t = 5;
     run(90, (i) => ({ atkP: i % 20 === 0 })); out.cultistHp = c.hp;
