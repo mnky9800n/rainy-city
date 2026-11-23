@@ -1,10 +1,10 @@
-"""Bakes public/hex-libris/img/atlas.webp, the photo half of the game's texture atlas.
+"""Bakes public/after-hours/img/atlas.webp, the photo half of the game's texture atlas.
 
-    uv run --with pillow --with numpy python tools/hex-libris/bake_atlas.py <dir of gen.py output>
+    uv run --with pillow --with numpy python tools/after-hours/bake_atlas.py <dir of gen.py output>
 
 Sources are the library walkthrough stills, Lisa's picture, and the images
 gen.py makes with SDXL. The atlas is a 16 x 16 grid of 64 px cells; the cell
-positions here must match the table T in public/hex-libris/js/gfx.js. Cells
+positions here must match the table T in public/after-hours/js/gfx.js. Cells
 left black are painted by the game itself (glows, sigils, neon signs).
 """
 import sys
@@ -146,6 +146,6 @@ put((9, 10), "lisa", (246, 692, 290, 750))
 put((10, 10), "lisa", (216, 322, 272, 392))
 put((12, 10, 2, 2), "lisa", (458, 304, 562, 384))
 
-out = ROOT / "public/hex-libris/img/atlas.webp"
+out = ROOT / "public/after-hours/img/atlas.webp"
 atlas.save(out, quality=90, method=6)
 print(out, out.stat().st_size // 1024, "KB")

@@ -17,7 +17,7 @@ export function rng(seed) {
 // ---------------------------------------------------------------- atlas
 
 // [cellX, cellY, widthInCells, heightInCells]. The photographs are baked into
-// img/atlas.webp by tools/hex-libris/bake_atlas.py and must sit where this
+// img/atlas.webp by tools/after-hours/bake_atlas.py and must sit where this
 // table says. white, glow, hex, flame, sigil and the signs are painted here.
 export const T = {
   white: [0, 0], stone: [1, 0], wood: [2, 0], panel: [3, 0], booksA: [4, 0], booksB: [5, 0],

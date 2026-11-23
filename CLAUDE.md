@@ -28,9 +28,9 @@ from `main` by `.github/workflows/deploy.yml`.
   dev tools there can never ship to rainy-city.com — and unlike `public/`, they
   can import from `src/` and share real code instead of copying it.
 
-## Hex Libris (`public/hex-libris/`)
+## After Hours (`public/after-hours/`)
 
-A static third-person 3D action platformer at rainy-city.com/hex-libris/,
+A static third-person 3D action platformer at rainy-city.com/after-hours/,
 linked from the library's popup. Plain ES modules, no build step; three.js is
 vendored in `vendor/` because `public/` cannot import from `node_modules`. If
 you bump `three` in `package.json`, copy the two `three.*.min.js` files again.
@@ -40,8 +40,8 @@ you bump `three` in `package.json`, copy the two `three.*.min.js` files again.
   rooms, neon. Both were asked for by name; don't drift back to a side view
   or to painted pixel art.
 - `img/atlas.webp` holds every photo texture and is baked by
-  `tools/hex-libris/bake_atlas.py` from the walkthrough stills, Lisa's picture
-  and SDXL images made by `tools/hex-libris/gen.py` (run on lambda-scalar,
+  `tools/after-hours/bake_atlas.py` from the walkthrough stills, Lisa's picture
+  and SDXL images made by `tools/after-hours/gen.py` (run on lambda-scalar,
   output kept in `~/scratch/hexlibris/out` there; the figures are then cut out
   with `rembg i` into a `cut/` folder beside them). Cell positions in the bake
   script must match the table `T` in `js/gfx.js`.
@@ -51,7 +51,7 @@ you bump `three` in `package.json`, copy the two `three.*.min.js` files again.
   the room is lined with; any other character is a thing standing there. The
   plan is raised into unit blocks: x across the plan, z down it, y up, ordinary
   floor top y = 3. A heading `dir` points along (sin dir, cos dir) in x and z.
-  After editing a plan run `node tools/hex-libris/validate-maps.mjs`: it checks
+  After editing a plan run `node tools/after-hours/validate-maps.mjs`: it checks
   that the exit is reachable, that every sealed door really blocks it, and
   that nothing is walled off.
 - The Reading Room holds the folded stacks: four corridors out of one room,
@@ -64,7 +64,7 @@ you bump `three` in `package.json`, copy the two `three.*.min.js` files again.
 - Test hooks: `?lvl=0..4` starts on a floor, `&all=1` grants the three items,
   `&god=1` stops damage. `window.hex` exposes the game state and `tick`, so a
   `./shoot -e` script can drive the simulation faster than real time:
-  `tools/hex-libris/bot-traverse.js` finds a route and walks a floor end to end and
+  `tools/after-hours/bot-traverse.js` finds a route and walks a floor end to end and
   `bot-mechanics.js` checks combat, rewind, gates, switches and the boss.
   Run both on every floor after touching `game.js` or `world.js`.
 - Serve it with `python3 -m http.server --directory public` or `npm start`.

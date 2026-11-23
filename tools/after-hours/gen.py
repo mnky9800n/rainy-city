@@ -1,4 +1,4 @@
-# Generates the photo source images for Hex Libris with SDXL.
+# Generates the photo source images for After Hours with SDXL.
 import sys, torch
 from diffusers import StableDiffusionXLPipeline
 

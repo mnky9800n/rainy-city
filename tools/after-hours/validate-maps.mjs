@@ -2,8 +2,8 @@
 // once every seal is broken, that it cannot be reached while any one seal
 // still holds, and that nothing is walled off from the start.
 //
-//   node tools/hex-libris/validate-maps.mjs
-import { LEVELS } from "../../public/hex-libris/js/world.js";
+//   node tools/after-hours/validate-maps.mjs
+import { LEVELS } from "../../public/after-hours/js/world.js";
 
 for (const make of LEVELS) {
   const L = make(), m = L.map;
