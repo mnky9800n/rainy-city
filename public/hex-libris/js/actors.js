@@ -240,8 +240,7 @@ export const VIEWS = {
   },
   flame: (e) => {
     const o = new THREE.Group();
-    // A curtain: a column of flame cards every unit and a half across the hall.
-    for (let z = 0.6; z < e.d; z += 1.5) for (let i = 0; i < e.h; i++) { const c = glowCard("fl" + (i & 1), 1.6, 1.7, T.flame, i & 1 ? [1, 0.3, 0.08] : [1, 0.15, 0.1]); c.position.set(0, i + 0.8, z); o.add(c); }
+    for (let i = 0; i < e.h; i++) { const c = glowCard("fl" + (i & 1), 1.6, 1.7, T.flame, i & 1 ? [1, 0.3, 0.08] : [1, 0.15, 0.1]); c.position.set(0, i + 0.8, 0); o.add(c); }
     o.position.set(e.x, e.y, e.z);
     return { obj: o, update: (e, t) => { for (let i = 0; i < o.children.length; i++) { const c = o.children[i]; c.scale.set(0.85 + Math.sin(t * 19 + i * 2 + e.id) * 0.2, 1 + Math.sin(t * 13 + i) * 0.15, 1); } } };
   },
@@ -292,7 +291,7 @@ export const VIEWS = {
       g.box(-0.05, 0, -0.05, 0.05, 0.9, 0.05, { cell: T.wood });
       g.quad([-0.3, 0.75, 0.1], [0.3, 0.75, 0.1], [0.3, 1.45, -0.05], [-0.3, 1.45, -0.05], T.paper, [1, 1, 1], 0.7);
     }), LIT);
-    o.position.set(e.x, e.y, e.z); o.rotation.y = -Math.PI / 2;
+    o.position.set(e.x, e.y, e.z); o.rotation.y = e.dir;
     return { obj: o, update() {} };
   },
   puzzle: (e) => {
@@ -300,21 +299,17 @@ export const VIEWS = {
     mesh(LIT, (g) => { g.box(-0.5, 0, -0.45, 0.5, 0.2, 0.45, { cell: T.altar }); g.box(-0.35, 0.2, -0.3, 0.35, 1.0, 0.3, { cell: T.altar, taper: 0.8 }); }, o);
     const s = mesh(m, (g) => g.quad([-0.55, 0, 0], [0.55, 0, 0], [0.55, 1.1, 0], [-0.55, 1.1, 0], T.sigil, [1, 1, 1], 1), o, 0, 1.25, 0);
     const halo = glowCard("pzHalo", 2.2, 2.2, T.glow, [0.5, 0.5, 0.5]); halo.material = m; halo.position.set(0, 1.8, 0); o.add(halo);
-    o.position.set(e.x, e.y, e.z); o.rotation.y = -Math.PI / 2;
+    o.position.set(e.x, e.y, e.z); o.rotation.y = e.dir;
     return { obj: o, update: (e, t, dt, G) => {
       const done = G.flags.has(e.pid);
       m.uniforms.uTint.value.setRGB(done ? 0.55 : 1, done ? 1 : 0.1, done ? 0.2 : 0.06);
       s.rotation.y = done ? 0 : t * 1.6; s.position.y = 1.25 + Math.sin(t * 2) * 0.08;
     }, dispose() { m.dispose(); } };
   },
-  // The hex across a doorway: a sheet of sigils on each face of the gap.
+  // The hex across a doorway: a block of sigils filling the gap.
   door: (e) => {
-    const m = makeMat({ unlit: true }), g = new Geo();
-    for (let j = 0; j < e.h; j++) for (let k = 0; k < e.d; k++) {
-      const y = e.y + j, z = e.z + k;
-      for (const x of [e.x - 0.02, e.x + e.w / 2, e.x + e.w + 0.02]) g.quad([x, y, z], [x, y, z + 1], [x, y + 1, z + 1], [x, y + 1, z], T.hex, [1, 1, 1], 1);
-    }
-    const o = new THREE.Mesh(g.build(), m);
+    const m = makeMat({ unlit: true });
+    const o = mesh(m, (g) => g.box(e.x - 0.02, e.y, e.z - 0.02, e.x + e.w + 0.02, e.y + e.h, e.z + e.d + 0.02, { cell: T.hex, emi: 1, skip: "td" }));
     return { obj: o, update: (e, t, dt, G) => {
       o.visible = !G.flags.has(e.flag);
       const p = 0.7 + Math.sin(t * 5) * 0.2; m.uniforms.uTint.value.setRGB(p, p * 0.13, p * 0.08);
@@ -323,8 +318,9 @@ export const VIEWS = {
   sw: (e) => {
     const o = new THREE.Group(), m = makeMat({ unlit: true });
     mesh(LIT, (g) => g.box(-0.45, 0, -0.3, 0.45, 1, 0.3, { cell: T.altar }), o);
-    mesh(m, (g) => g.quad([-0.4, 0.1, 0.32], [0.4, 0.1, 0.32], [0.4, 0.9, 0.32], [-0.4, 0.9, 0.32], T.sigil, [1, 1, 1], 1), o);
-    o.position.set(e.x, e.y, e.z); o.rotation.y = -Math.PI / 2;
+    // The sigil shows on the front and the back, so it can be found from either side.
+    mesh(m, (g) => { g.quad([-0.4, 0.1, 0.32], [0.4, 0.1, 0.32], [0.4, 0.9, 0.32], [-0.4, 0.9, 0.32], T.sigil, [1, 1, 1], 1); g.quad([0.4, 0.1, -0.32], [-0.4, 0.1, -0.32], [-0.4, 0.9, -0.32], [0.4, 0.9, -0.32], T.sigil, [1, 1, 1], 1); }, o);
+    o.position.set(e.x, e.y, e.z); o.rotation.y = e.dir;
     return { obj: o, update: (e, t, dt, G) => {
       const on = G.flags.has(e.flag), p = 0.75 + Math.sin(t * 6) * 0.25;
       m.uniforms.uTint.value.setRGB(on ? 0.5 : p, on ? 1 : p * 0.1, on ? 0.2 : p * 0.06);
@@ -337,8 +333,8 @@ export const VIEWS = {
       g.quad([-0.75, 0, 0.05], [0.75, 0, 0.05], [0.75, 2.8, 0.05], [-0.75, 2.8, 0.05], T.white, [0.01, 0.01, 0.03], 1);
     }, o);
     const gl = glowCard("exitGlow", 1.5, 2.8, T.hex, [0.3, 0.6, 0.12]); gl.userData.bb = false; gl.position.set(0, 1.4, 0.12); o.add(gl);
-    // Set into the far end wall, facing back down the hall.
-    o.position.set(e.x + 0.65, e.y, e.z); o.rotation.y = -Math.PI / 2;
+    // Stood against its wall, facing out into the room.
+    o.position.set(e.x - Math.sin(e.dir) * 0.42, e.y, e.z - Math.cos(e.dir) * 0.42); o.rotation.y = e.dir; o.scale.set(0.55, 0.9, 0.55);
     return { obj: o, update: (e, t) => { gl.scale.y = 0.94 + Math.sin(t * 3) * 0.05; } };
   },
   check: (e) => {

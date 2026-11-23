@@ -8,7 +8,7 @@
 // entity, and a rewind copies them back.
 
 import { THREE, RW, RH, shared, Particles } from "./gfx.js";
-import { LEVELS, TEXT, DECO, buildLevel, decoMats, WALL, BOOK, ONEWAY, SPIKE } from "./world.js";
+import { LEVELS, TEXT, DECO, buildLevel, decoMats, isSolid, ONEWAY, SPIKE } from "./world.js";
 import { makeLisa, ATK_TIME } from "./lisa.js";
 import { VIEWS, freeView } from "./actors.js";
 import { sfx } from "./audio.js";
@@ -22,10 +22,10 @@ const SAVE_KEY = "hex-libris-save-1";
 export const G = {
   li: 0, L: null, W: 0, H: 0, D: 0, grid: null, dyn: new Map(), ents: [], views: new Map(), lisa: null,
   tick: 0, time: 0, nid: 0, flags: new Set(), has: { book: false, charm: false, cloak: false }, treasure: 0,
-  cp: 0, cpx: 0, cpy: 0, cpz: 0, snaps: [], rew: 0, shake: 0, flash: 0, bolt: 6, prompt: null, promptE: null, hint: "",
+  cp: 0, cpx: 0, cpy: 0, cpz: 0, cpDir: PI / 2, camShift: [0, 0, 0], snaps: [], rew: 0, shake: 0, flash: 0, bolt: 6, prompt: null, promptE: null, hint: "",
   boss: null, god: false, sky: false, built: null, scene: null, cam: null, fx: null, lisaView: null,
   // The camera: which way it looks, and how long ago the player turned it by hand.
-  cyaw: PI / 2, camHold: 0, camFresh: true,
+  cyaw: PI / 2, camHold: 0, camFresh: true, camClose: false,
   ui: { dialog() {}, puzzle() {}, toast() {}, ending() {}, level() {} },
 };
 
@@ -73,7 +73,7 @@ export function loadLevel(i) {
   shared.uFog.value.set(th.fogD[0], th.fogD[1]);
   G.scene.background = shared.uFogCol.value;
   const st = m.objs.find((o) => o.t === "start");
-  G.cp = 0; G.cpx = st.x + 0.5; G.cpy = st.y; G.cpz = st.z;
+  G.cp = 0; G.cpx = st.x + 0.5; G.cpy = st.y; G.cpz = st.z; G.cpDir = st.face === undefined ? PI / 2 : st.face;
   resetEnts();
   save();
   G.ui.level(G.L.name, i);
@@ -90,9 +90,11 @@ const DEF = {
 };
 
 function spawn(o) {
-  const d = DEF[o.t], z = o.z === undefined ? G.D / 2 : o.z;
+  const d = DEF[o.t], z = o.z === undefined ? G.D / 2 : o.z, id = ++G.nid;
+  // Creatures start out facing one of the four ways; fixtures face out from their wall.
+  const dir = d.enemy ? (id % 4) * PI / 2 : o.face === undefined ? -PI / 2 : o.face;
   const e = {
-    id: ++G.nid, type: o.t, x: o.x + 0.5, y: o.y, z, w: d.w || 1, h: d.h || 1, d: 0, vx: 0, vy: 0, vz: 0, dir: -PI / 2,
+    id, type: o.t, x: o.x + 0.5, y: o.y, z, w: d.w || 1, h: d.h || 1, d: 0, vx: 0, vy: 0, vz: 0, dir,
     hp: d.hp || 0, dmg: d.dmg || 0, enemy: !!d.enemy, heavy: !!d.heavy, s: 0, t: 0, c: 0, n: 0, hurt: 0,
     dead: false, deadTick: 0, born: G.tick, onGround: false, hitX: 0, hitZ: 0, hitCeil: false,
     hx: o.x + 0.5, hy: o.y, hz: z, tx: o.x + 0.5, ty: o.y, tz: z, swing: -1,
@@ -103,8 +105,7 @@ function spawn(o) {
     // The hex fills the doorway: x is its near face, z its first row, d how many rows.
     e.x = o.x; e.w = o.w; e.h = o.h; e.z = o.z0; e.d = o.z1 - o.z0;
     for (let j = 0; j < o.h; j++) for (let k = o.z0; k < o.z1; k++) for (let i = 0; i < o.w; i++) G.dyn.set(vi(o.x + i, o.y + j, k), e);
-  } else if (o.t === "flame") { e.h = o.h; e.c = -1; e.z = 0; e.d = G.D; }
-  else if (o.t === "exit") { e.x = G.W - 2.7; e.z = G.D / 2; }
+  } else if (o.t === "flame") e.h = o.h;
   G.ents.push(e);
   return e;
 }
@@ -126,7 +127,7 @@ export function resetEnts() {
   clearViews();
   G.ents.length = 0; G.dyn.clear(); G.snaps.length = 0; G.rew = 0; G.boss = null; G.fx.clear();
   const L = G.lisa = {
-    id: ++G.nid, type: "lisa", x: G.cpx, y: G.cpy, z: G.cpz, w: 0.6, h: 1.7, vx: 0, vy: 0, vz: 0, dir: PI / 2, hp: MAXHP, mana: MAXMANA,
+    id: ++G.nid, type: "lisa", x: G.cpx, y: G.cpy, z: G.cpz, px: G.cpx, pz: G.cpz, w: 0.6, h: 1.7, vx: 0, vy: 0, vz: 0, dir: G.cpDir, hp: MAXHP, mana: MAXMANA, seq: "",
     onGround: false, hitX: 0, hitZ: 0, hitCeil: false, dead: false, deadT: 0, born: 0, deadTick: 0,
     inv: 0, dodge: 0, stun: 0, lockT: 0, atkT: 0, castT: 0, castCd: 0, dashT: 0, dashCd: 0, cloakT: 0, cloakCd: 0, rewCd: 0,
     jbuf: 0, coy: 0, air: 1, cut: false, wall: 0, wallCoy: 0, wnx: 0, wnz: 0, swing: 0, combo: 0, comboT: 0,
@@ -142,7 +143,7 @@ export function resetEnts() {
     if (o.t === "boss") { G.boss = e; e.t = 2.5; }
     if (o.t === "check" && Math.abs(e.x - G.cpx) < 0.1) G.cp = e.id;
   });
-  G.cyaw = PI / 2; G.camHold = 0; G.camFresh = true;
+  G.cyaw = G.cpDir; G.camHold = 0; G.camFresh = true;
   G.lisaView.reset();
 }
 
@@ -154,32 +155,42 @@ const block = (x, y, z) => (inside(x, y, z) ? G.grid[vi(x, y, z)] : 0);
 function solidV(x, y, z) {
   if (x < 0 || x >= G.W || z < 0 || z >= G.D || y < 0) return true;
   if (y >= G.H) return !G.sky;
-  const c = G.grid[vi(x, y, z)];
-  if (c === WALL || c === BOOK) return true;
+  if (isSolid(G.grid[vi(x, y, z)])) return true;
   const d = G.dyn.get(vi(x, y, z));
   return d !== undefined && !G.flags.has(d.flag);
 }
 const solidAt = (x, y, z) => solidV(Math.floor(x), Math.floor(y), Math.floor(z));
 
+// Whether a body with its feet at y and its centre at x, z would be inside a block.
+function hits(e, x, y, z) {
+  const hw = e.w / 2, x0 = Math.floor(x - hw + EPS), x1 = Math.floor(x + hw - EPS), z0 = Math.floor(z - hw + EPS), z1 = Math.floor(z + hw - EPS);
+  for (let ty = Math.floor(y + EPS), y1 = Math.floor(y + e.h - EPS); ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) for (let tz = z0; tz <= z1; tz++) {
+    if (solidV(tx, ty, tz)) return true;
+  }
+  return false;
+}
+
 // Moves a body by its velocity and stops it against the blocks, one axis at
-// a time. x and z are the centre, y is the feet.
+// a time. x and z are the centre, y is the feet. Lisa walks up a step one
+// block high without being asked, which is what makes stairs stairs.
 function moveBody(e) {
-  const hw = e.w / 2;
+  const hw = e.w / 2, step = e === G.lisa && e.onGround && !e.dead;
   e.hitX = 0; e.hitZ = 0;
-  const y0 = Math.floor(e.y + EPS), y1 = Math.floor(e.y + e.h - EPS);
   if (e.vx !== 0) {
     let nx = e.x + e.vx * DT;
-    const dir = e.vx > 0 ? 1 : -1, tx = Math.floor(nx + dir * hw), z0 = Math.floor(e.z - hw + EPS), z1 = Math.floor(e.z + hw - EPS);
-    scan: for (let ty = y0; ty <= y1; ty++) for (let tz = z0; tz <= z1; tz++) {
-      if (solidV(tx, ty, tz)) { nx = dir > 0 ? tx - hw - EPS : tx + 1 + hw + EPS; e.vx = 0; e.hitX = dir; break scan; }
+    if (hits(e, nx, e.y, e.z)) {
+      const up = Math.floor(e.y + EPS) + 1;
+      if (step && !hits(e, nx, up, e.z) && !hits(e, e.x, up, e.z)) e.y = up;
+      else { const dir = e.vx > 0 ? 1 : -1, tx = Math.floor(nx + dir * hw); nx = dir > 0 ? tx - hw - EPS : tx + 1 + hw + EPS; e.vx = 0; e.hitX = dir; }
     }
     e.x = nx;
   }
   if (e.vz !== 0) {
     let nz = e.z + e.vz * DT;
-    const dir = e.vz > 0 ? 1 : -1, tz = Math.floor(nz + dir * hw), x0 = Math.floor(e.x - hw + EPS), x1 = Math.floor(e.x + hw - EPS);
-    scan: for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
-      if (solidV(tx, ty, tz)) { nz = dir > 0 ? tz - hw - EPS : tz + 1 + hw + EPS; e.vz = 0; e.hitZ = dir; break scan; }
+    if (hits(e, e.x, e.y, nz)) {
+      const up = Math.floor(e.y + EPS) + 1;
+      if (step && !hits(e, e.x, up, nz) && !hits(e, e.x, up, e.z)) e.y = up;
+      else { const dir = e.vz > 0 ? 1 : -1, tz = Math.floor(nz + dir * hw); nz = dir > 0 ? tz - hw - EPS : tz + 1 + hw + EPS; e.vz = 0; e.hitZ = dir; }
     }
     e.z = nz;
   }
@@ -286,6 +297,7 @@ function tickLisa(L, I) {
   if (L.jbuf > 0) L.jbuf -= dt; if (L.coy > 0) L.coy -= dt; if (L.wallCoy > 0) L.wallCoy -= dt;
   if (L.comboT > 0) L.comboT -= dt;
   if (L.dead) { L.deadT += dt; L.vx *= 0.9; L.vz *= 0.9; L.vy = Math.max(-MAXFALL, L.vy - GRAV * dt); moveBody(L); return; }
+  L.px = L.x; L.pz = L.z;
 
   // Turn the stick into a direction in the world.
   const cf = Math.sin(G.cyaw), cz = Math.cos(G.cyaw);
@@ -360,6 +372,29 @@ function tickLisa(L, I) {
   moveBody(L);
   if (L.onGround && fall < -14) { G.fx.burst(L.x, L.y, L.z, 5, 3, 0.3, 0.1, 0.5, 0.5, 0.6); sfx("land"); }
   if (block(Math.floor(L.x), Math.floor(L.y + 0.25), Math.floor(L.z)) === SPIKE && hurtLisa(1, L.x - Math.sin(L.dir), L.z - Math.cos(L.dir))) L.vy = 13;
+  warp(L);
+}
+
+// The folded stacks. Where a corridor is joined to its twin, stepping across
+// the join moves Lisa to the other end, and the way she left the middle room
+// is written down. The right four in a row break the seal.
+function warp(L) {
+  const m = G.L.map;
+  if (!m.seq || G.flags.has(m.seq.flag)) return;
+  for (const w of m.warps) {
+    if (L.x < w.x0 || L.x >= w.x1 || L.z < w.z0 || L.z >= w.z1) continue;
+    const was = w.ax === "x" ? L.px : L.pz, now = w.ax === "x" ? L.x : L.z;
+    if (w.s < 0 ? !(was >= w.p && now < w.p) : !(was < w.p && now >= w.p)) continue;
+    L.x += w.d[0]; L.y += w.d[1]; L.z += w.d[2]; L.px = L.x; L.pz = L.z;
+    for (let k = 0; k < 3; k++) G.camShift[k] += w.d[k];
+    const want = m.seq.order, next = L.seq + w.name;
+    if (next === want) {
+      L.seq = ""; G.flags.add(m.seq.flag); G.snaps.length = 0; save(); sfx("unlock");
+      G.ui.toast("The stacks let go. A seal breaks in the middle room.");
+    } else if (want.startsWith(next)) { L.seq = next; sfx("check"); G.ui.toast(`The shelves shift. ${next.length} of ${want.length}.`); }
+    else { if (L.seq) { sfx("fizz"); G.ui.toast("The shelves slide back to where they were."); } L.seq = want[0] === w.name ? w.name : ""; }
+    return;
+  }
 }
 
 // ---------------------------------------------------------------- everyone else
@@ -417,7 +452,7 @@ const U = {
     if (e.s === 9) { e.vy = 0; drift(); e.vx *= 0.9; e.vz *= 0.9; if (e.t <= 0) { e.s = 3; e.t = 1.2; } }
     else if (e.s === 0) {
       const ph = G.tick * DT;
-      home(3, Math.sin(ph * 1.3 + e.id) * 2, Math.cos(ph * 2.1 + e.id) * 0.6, Math.cos(ph * 1.1 + e.id) * 2);
+      home(3, Math.sin(ph * 1.3 + e.id) * 1.2, Math.cos(ph * 2.1 + e.id) * 0.5, Math.cos(ph * 1.1 + e.id) * 1.2);
       aim(e, L);
       if (d < 8.5 && e.t <= 0 && sees(L)) { e.s = 1; e.t = 0.45; sfx("warn"); }
     } else if (e.s === 1) { aim(e, L); if (e.t <= 0) { e.s = 2; e.t = 0.75; e.vx = dx / d * 11.5; e.vy = dy / d * 11.5; e.vz = dz / d * 11.5; } }
@@ -563,14 +598,13 @@ const U = {
     if (e.s === 0) { if (e.t <= 0) { e.s = 1; e.t = 0.55; sfx("fire"); } }
     else { if (overlap(e, L)) hurtLisa(2, e.x, e.z); if (e.t <= 0) kill(e); }
   },
-  // A curtain of fire from wall to wall.
+  // Fire is a wall without the cloak: she is put back where she stood and burned.
   flame(e, L) {
-    const inside = Math.abs(L.x - e.x) < 0.5 + L.w / 2 && L.y < e.y + e.h && L.y + L.h > e.y;
-    if (!inside) { e.c = L.x < e.x ? -1 : 1; return; }
-    if (L.cloakT > 0 || L.dead) return;
-    // Fire is a wall without the cloak: she is thrown back the way she came.
-    L.x = e.x + e.c * (0.56 + L.w / 2); L.dashT = 0;
-    if (hurtLisa(2, e.x - e.c, L.z)) L.vx = e.c * 8; else L.vx = e.c * 4;
+    const r = 0.5 + L.w / 2;
+    if (Math.abs(L.x - e.x) >= r || Math.abs(L.z - e.z) >= r || L.y >= e.y + e.h || L.y + L.h <= e.y || L.cloakT > 0 || L.dead) return;
+    const dx = L.px - e.x, dz = L.pz - e.z, d = Math.hypot(dx, dz) || 1;
+    L.x = L.px; L.z = L.pz; L.dashT = 0;
+    if (!hurtLisa(2, e.x, e.z)) { L.vx = dx / d * 5; L.vz = dz / d * 5; }
   },
 
   drink(e, L) {
@@ -592,14 +626,13 @@ const U = {
   },
   note(e, L) { if (near(e, L)) { G.prompt = "Read"; G.promptE = e; } },
   puzzle(e, L) { if (near(e, L, 1.8) && !G.flags.has(e.pid)) { G.prompt = "Examine"; G.promptE = e; } },
-  exit(e, L) { if (near(e, L, 2)) { G.prompt = "Go on"; G.promptE = e; } },
+  exit(e, L) { if (near(e, L, 1.6)) { G.prompt = "Go on"; G.promptE = e; } },
   check(e, L) {
     if (G.cp === e.id || !near(e, L, 1.2)) return;
-    G.cp = e.id; G.cpx = e.x; G.cpy = e.y; G.cpz = e.z + 1; L.hp = Math.min(MAXHP, L.hp + 2);
+    G.cp = e.id; G.cpx = e.x; G.cpy = e.y; G.cpz = e.z; G.cpDir = L.dir; L.hp = Math.min(MAXHP, L.hp + 2);
     sfx("check"); G.ui.toast("Reading lamp lit. You will wake here.");
   },
-  // A hint covers its stretch of the hall from wall to wall.
-  hint(e, L) { if (Math.abs(L.x - e.x) < e.w / 2 && L.y < e.y + e.h && L.y + L.h > e.y && (e.need === "" || G.has[e.need])) G.hint = e.text; },
+  hint(e, L) { if (flat(e, L) < 3.5 && L.y < e.y + e.h && L.y + L.h > e.y && (e.need === "" || G.has[e.need])) G.hint = e.text; },
 };
 
 function use(e) {
@@ -655,7 +688,7 @@ export function tick(I) {
     const e = ents[i];
     if (e.dead) continue;
     // Far-off creatures sleep. Shots in flight never do, and on the roof nothing does.
-    if (!G.sky && !FLIES[e.type] && (Math.abs(e.x - L.x) > 26 || Math.abs(e.y - L.y) > 18)) continue;
+    if (!G.sky && !FLIES[e.type] && (Math.abs(e.x - L.x) > 22 || Math.abs(e.z - L.z) > 22 || Math.abs(e.y - L.y) > 18)) continue;
     const u = U[e.type];
     if (!u) continue;
     e.t -= DT; if (e.hurt > 0) e.hurt -= DT;
@@ -714,21 +747,27 @@ function moveCamera(dt) {
   G.cyaw = wrap(G.cyaw);
   const fx = Math.sin(G.cyaw), fz = Math.cos(G.cyaw), dist = G.sky ? 6.2 : 4.3;
   const hx = L.x, hy = L.y + 1.3, hz = L.z;
-  // Walk out from her head toward where the camera wants to be and stop at the
-  // first block. If a low line is cut short, try looking down from higher up.
-  // When every line is blocked the camera goes inside the block: its faces
-  // are not drawn from behind, so she stays in view.
+  // Walk out from her head toward where the camera wants to be and stop short
+  // of the first block. If a low line is cut short, try looking down from
+  // higher up, and keep whichever line gets furthest. The camera never goes
+  // inside a wall; with her back to one it comes right up behind her head,
+  // and then she is not drawn, so the view is her own.
   let k = 0, rise = 0;
-  for (const up of G.sky ? [1.9] : [1.2, 2.6, 4.2]) {
+  for (const up of G.sky ? [1.9] : [1.2, 2.4, 3.4]) {
     let q = 1;
-    for (let i = 1; i <= 12; i++) {
-      if (solidAt(hx - fx * dist * i / 12, hy + up * i / 12, hz - fz * dist * i / 12)) { q = (i - 1) / 12; break; }
+    for (let i = 1; i <= 16; i++) {
+      if (solidAt(hx - fx * dist * i / 16, hy + up * i / 16, hz - fz * dist * i / 16)) { q = (i - 1.4) / 16; break; }
     }
     if (q > k + 0.01) { k = q; rise = up; }
     if (q > 0.8) break;
   }
-  if (k < 0.55) { k = 0.75; rise = 2.6; }
+  k = Math.max(0.03, k);
+  G.camClose = dist * k < 1.1;
   camTo.set(hx - fx * dist * k, hy + rise * k, hz - fz * dist * k);
+  // A join in the folded stacks moves the camera by exactly as much as it moved her.
+  camAt.x += G.camShift[0]; camAt.y += G.camShift[1]; camAt.z += G.camShift[2];
+  if (G.camShift[0] || G.camShift[2]) G.lisaView.shift(G.camShift[0], G.camShift[1], G.camShift[2]);
+  G.camShift[0] = G.camShift[1] = G.camShift[2] = 0;
   if (G.camFresh) { camAt.copy(camTo); G.camFresh = false; } else camAt.lerp(camTo, Math.min(1, dt * 9));
   G.shake = Math.max(0, G.shake - dt);
   const sh = G.shake * 0.3;
@@ -764,7 +803,7 @@ export function frame(dt) {
     const e = ents[i];
     let v = views.get(e);
     if (e.dead) { if (v) v.obj.visible = false; continue; }
-    const dx = Math.abs(e.x - L.x);
+    const dx = Math.max(Math.abs(e.x - L.x), Math.abs(e.z - L.z));
     if (dx > 40) { if (v) v.obj.visible = false; continue; }
     if (!v) {
       const make = VIEWS[e.type];
@@ -777,7 +816,7 @@ export function frame(dt) {
     v.update(e, t, dt, G);
     for (const c of v.bb) c.quaternion.copy(c.parent.getWorldQuaternion(tmpQ).invert()).multiply(cam.quaternion);
     const dl = DYN[e.type];
-    if (dl && v.obj.visible) offer(dx * 0.6, e.x, e.y + 1, e.type === "flame" ? L.z : e.z, dl[0], dl[1], dl[2], dl[3]);
+    if (dl && v.obj.visible) offer(dx * 0.6, e.x, e.y + 1, e.z, dl[0], dl[1], dl[2], dl[3]);
   }
 
   const P = shared.uLPos.value, C = shared.uLCol.value, R = shared.uLRad.value;
@@ -790,7 +829,7 @@ export function frame(dt) {
     P[i + 1].set(p[0], p[1], p[2]); C[i + 1].set(p[3], p[4], p[5]); R[i + 1] = p[6];
   }
 
-  G.lisaView.update(L, G.has, dt, t, G.sky ? 2.2 + Math.sin(t * 1.3) * 1.2 : 0, cam.quaternion);
+  G.lisaView.update(L, G.has, dt, t, G.sky ? 2.2 + Math.sin(t * 1.3) * 1.2 : 0, cam.quaternion, G.camClose);
   if (L.cloakT > 0 && Math.random() < 0.5) G.fx.spawn(L.x + (Math.random() - 0.5) * 0.6, L.y + Math.random() * 1.7, L.z + (Math.random() - 0.5) * 0.6, 0, 1, 0, 0.4, 0.12, 0.3, 0.2, 0.7);
   G.fx.update(dt, cam);
   const f = 0.85 + Math.sin(t * 23) * 0.1 + Math.sin(t * 7.1) * 0.05;

@@ -1,62 +1,77 @@
+// Run with ./shoot -e on ?lvl=N&all=1. Checks the rules of each floor in the
+// real simulation and returns what it measured.
 (async () => {
   const h = window.hex, G = h.G, out = {}, PI = Math.PI;
   G.ui.dialog = () => {}; G.ui.puzzle = (id) => { out.puzzleOpened = id; }; G.ui.toast = () => {};
   const mk = (o = {}) => Object.assign({ mx: 0, mz: 0, jump: false, jumpP: false, atkP: false, castP: false, dashP: false, cloakP: false, rewP: false, useP: false }, o);
-  const run = (n, f) => { for (let i = 0; i < n; i++) { G.cyaw = PI / 2; G.camHold = 99; h.tick(mk(f ? f(i) : {})); } };
-  const put = (x, y, z = 6) => { const L = G.lisa; L.x = x; L.y = y; L.z = z; L.vx = L.vy = L.vz = 0; L.dir = PI / 2; return L; };
-  const lvl = G.li;
+  const step = (I) => { G.cyaw = PI / 2; G.camHold = 99; h.tick(mk(I)); };
+  const run = (n, f) => { for (let i = 0; i < n; i++) step(f ? f(i) : {}); };
+  const put = (x, y, z) => { const L = G.lisa; L.x = L.px = x; L.y = y; L.z = L.pz = z; L.vx = L.vy = L.vz = 0; L.dir = PI / 2; return L; };
+  // Walks toward a point; stops when there, or when `until` says so.
+  const go = (x, z, max = 400, until) => {
+    for (let i = 0; i < max; i++) {
+      const L = G.lisa, dx = x - L.x, dz = z - L.z, d = Math.hypot(dx, dz);
+      if (until ? until(L) : d < 0.15) return true;
+      step({ mx: dz / (d || 1), mz: dx / (d || 1) });
+    }
+    return false;
+  };
+  const find = (t, f) => G.ents.find((e) => e.type === t && !e.dead && (!f || f(e)));
+  const r1 = (v) => +v.toFixed(1), lvl = G.li;
+  G.ents.forEach((e) => { if (e.enemy) e.t = 99; }); // keep everyone asleep unless a test wakes them
+
   if (lvl === 0) {
-    let L = put(70, 3); run(240, () => ({ mz: 1 })); out.gateX = +G.lisa.x.toFixed(2);
-    put(73.5, 3, 5); run(2); out.prompt = G.prompt; h.tick(mk({ useP: true }));
-    // sideways movement and walls
-    L = put(8, 3); run(120, () => ({ mx: 1 })); out.strafe = [+L.x.toFixed(2), +L.z.toFixed(2)];
-    run(120, () => ({ mx: -1 })); out.strafeBack = +L.z.toFixed(2);
-    // combat: enemy off to one side, she should turn to it
-    L = put(27.5, 3);
-    const c = G.ents.find((e) => e.type === "cultist"); c.x = 28.2; c.z = 7; c.s = 3; c.t = 5;
-    run(90, (i) => ({ atkP: i % 20 === 0 })); out.cultistDead = c.dead; out.hpAfterFight = G.lisa.hp;
+    let L = put(22.5, 3, 16.5); go(26, 16.5, 120); out.sealHolds = r1(L.x);
+    const p = find("puzzle"); put(p.x - 1, 3, p.z); run(2); out.prompt = G.prompt; step({ useP: true });
+    // stairs: walking east along the steps carries her up to the balcony
+    put(32.5, 3, 5.5); go(40.5, 5.5, 200); out.stairsY = r1(L.y);
+    // a vent two blocks up, entered with a jump
+    put(10.5, 3, 8.5); step({ jumpP: true, jump: true, mz: -1 }); run(40, () => ({ jump: true, mz: -1 })); out.vent = [r1(L.x), r1(L.y)];
+    // combat: the enemy is off to one side and she turns to it
+    put(14.5, 3, 4.5); const c = find("cultist"); c.x = 15.3; c.z = 5.4; c.s = 3; c.t = 5;
+    run(90, (i) => ({ atkP: i % 20 === 0 })); out.cultistHp = c.hp;
     // rewind
-    put(8, 3); L.hp = 8; L.inv = 0; G.snaps.length = 0;
-    run(100); const x0 = L.x; run(120, () => ({ mz: 1 })); const x1 = L.x; L.hp = 3;
+    put(3.5, 3, 3.5); L.hp = 8; L.inv = 0; G.snaps.length = 0;
+    run(100); const x0 = L.x; run(60, () => ({ mz: 1 })); const x1 = L.x; L.hp = 3;
     h.tick(mk({ rewP: true })); let n = 0; while (G.rew && n++ < 200) h.tick(mk());
-    out.rewind = { x0: +x0.toFixed(2), x1: +x1.toFixed(2), after: +L.x.toFixed(2), hp: L.hp, cd: +L.rewCd.toFixed(1), ticks: n };
+    out.rewind = { x0: r1(x0), x1: r1(x1), after: r1(L.x), hp: L.hp, cd: r1(L.rewCd) };
     // spikes, death, respawn
-    put(37.5, 3, 9); L.hp = 1; L.inv = 0; run(60); out.deadOnSpikes = L.dead;
-    run(200); out.respawn = { x: G.lisa.x, z: G.lisa.z, hp: G.lisa.hp, dead: G.lisa.dead };
-    // shelf holds, and is only down the middle
-    L = put(43.5, 6.2); run(20); out.onShelf = L.onGround && Math.abs(L.y - 6) < 0.01;
-    L = put(43.5, 6.2, 1.5); run(30); out.besideShelfY = +L.y.toFixed(2);
-    // drink lock
-    const d = G.ents.find((e) => e.type === "drink"); put(d.x, 3, d.z); L.hp = 4; run(5); out.drinkLocked = !d.dead; G.flags.add("catalog"); run(5); out.drinkTaken = d.dead && L.hp === 8;
+    put(21.5, 3, 3.5); L.hp = 1; L.inv = 0; run(60); out.deadOnSpikes = L.dead;
+    run(200); L = G.lisa; out.respawn = { x: r1(L.x), z: r1(L.z), hp: L.hp };
+    const d = find("drink", (e) => e.lock); put(d.x, 3, d.z); L.hp = 4; run(5); out.drinkLocked = !d.dead; G.flags.add("catalog"); run(5); out.drinkTaken = d.dead && L.hp === 8;
   }
   if (lvl === 1) {
-    const L = G.lisa; G.flags.add("moons"); put(84.5, 3);
-    run(5); h.tick(mk({ castP: true })); run(40); out.sw2 = G.flags.has("sw2"); out.mana = +L.mana.toFixed(1);
-    const c = G.ents.find((e) => e.type === "cultist" && e.x > 95); put(c.x - 6, 3, c.z + 2); c.s = 3; c.t = 9; c.vx = c.vz = 0;
-    run(120, (i) => ({ castP: i % 30 === 0 })); out.missileKill = c.dead;
-    // wall kick: jump at the tall case at x=14 and kick
-    put(12.5, 3, 1.5); let top = 0; let wasJ = false;
-    for (let i = 0; i < 240; i++) { const I = mk({ mz: 1, jump: true }); const want = L.onGround || L.wall; if (want && !wasJ) { I.jumpP = true; wasJ = true; } else wasJ = false; G.cyaw = PI / 2; G.camHold = 99; h.tick(I); top = Math.max(top, L.y); }
-    out.kickTop = +top.toFixed(1);
+    const L = G.lisa; G.flags.add("moons"); const z = find("sw"); put(z.x, 3, z.z - 2); L.dir = 0; // facing the sigil
+    run(5); step({ castP: true }); run(40); out.sw2 = G.flags.has("sw2");
+    go(41, 10.5, 200); out.pastSeal = r1(L.x);
   }
   if (lvl === 2) {
-    // the sigil through the hole: stand on the high shelf and cast
-    const L = put(43, 9.2); run(20); h.tick(mk({ castP: true })); run(40); out.sw3 = G.flags.has("sw3"); out.y = +L.y.toFixed(1);
+    const L = G.lisa, C = [22.5, 19.5], log = [];
+    const loop = (pts, jumped) => { for (const p of pts) go(p[0], p[1], 300); go(...jumped.to, 300, jumped.when); for (const p of jumped.then) go(p[0], p[1], 300); log.push([L.seq, r1(L.x), r1(L.y), r1(L.z)]); };
+    const east = () => loop([[29.5, 19.5], [29.5, 16.6]], { to: [29.5, 12], when: (l) => l.x < 20, then: [[15.5, 19.5], C] });
+    const north = () => loop([[22.5, 12.5], [19.6, 12.5]], { to: [15, 12.5], when: (l) => l.z > 20, then: [[22.5, 26.5], C] });
+    const west = () => loop([[15.5, 19.5], [15.5, 22.4]], { to: [15.5, 27], when: (l) => l.x > 25, then: [[29.5, 19.5], C] });
+    put(C[0], 3, C[1]); run(5);
+    east(); north();            // a wrong turn: the count goes back to nothing
+    east(); east(); north(); west();
+    out.stacks = { log, solved: G.flags.has("stacks") };
+    const z = find("sw"); put(z.x - 5, 3, z.z); run(5); step({ castP: true }); run(40); out.sw3 = G.flags.has("sw3");
   }
   if (lvl === 3) {
-    put(76, 3); run(200, () => ({ mz: 1 })); out.flameBlock = { x: +G.lisa.x.toFixed(2), hp: G.lisa.hp, dead: G.lisa.dead };
+    const f = find("flame", (e) => e.x > 33); const L = put(f.x + 3, 3, f.z); G.has.cloak = true;
+    go(f.x - 3, f.z, 200); out.flameBlock = { x: r1(L.x), hp: L.hp };
+    put(f.x + 1.5, 3, f.z); L.inv = 0; step({ cloakP: true }); go(f.x - 3, f.z, 200); out.cloakedThrough = r1(L.x) < f.x;
   }
   if (lvl === 4) {
-    G.god = true; const b = G.boss; let t = 0, wasJ = false;
+    G.god = true; const b = G.boss; b.t = 2; let t = 0, wasJ = false;
     for (; t < 60 * 300 && !G.flags.has("won"); t++) {
       const L = G.lisa, dx = b.x - L.x, dz = b.z - L.z;
-      G.cyaw = PI / 2; G.camHold = 99;
-      const I = mk({ mz: dx > 0.8 ? 1 : dx < -0.8 ? -1 : 0, mx: dz > 0.8 ? 1 : dz < -0.8 ? -1 : 0, jump: true, atkP: t % 19 === 0, castP: t % 23 === 0 });
+      const I = { mz: dx > 0.8 ? 1 : dx < -0.8 ? -1 : 0, mx: dz > 0.8 ? 1 : dz < -0.8 ? -1 : 0, jump: true, atkP: t % 19 === 0, castP: t % 23 === 0 };
       const want = (L.onGround || (L.air > 0 && L.vy < 1)) && b.y > L.y + 1.5;
       if (want && !wasJ) { I.jumpP = true; wasJ = true; } else wasJ = false;
-      h.tick(I);
+      step(I);
     }
-    out.boss = { ticks: t, secs: Math.round(t / 60), hp: b.hp, won: G.flags.has("won"), ents: G.ents.length, views: G.views.size };
+    out.boss = { secs: Math.round(t / 60), hp: b.hp, won: G.flags.has("won") };
     await new Promise((r) => setTimeout(r, 1800)); out.state = h.state();
   }
   return JSON.stringify(out);

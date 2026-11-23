@@ -428,6 +428,8 @@ export class Cloth {
     }
   }
   reset() { this.fresh = true; }
+  // Moves the whole cloth at once, so a teleport does not tear it.
+  shift(dx, dy, dz) { for (let o = 0; o < this.pos.length; o += 3) { this.pos[o] += dx; this.pos[o + 1] += dy; this.pos[o + 2] += dz; this.prev[o] += dx; this.prev[o + 1] += dy; this.prev[o + 2] += dz; } }
   update(dt, wind = 0) {
     this.targets();
     const { pos, prev, tgt, cols, rows } = this;

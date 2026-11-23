@@ -1,140 +1,266 @@
-// The library, floor by floor, in three dimensions. Each floor is a long hall
-// of unit blocks: x runs down the hall, y runs up, z runs across it, and the
-// ground floor's top is y = 3. Levels are laid out in code so every
-// coordinate is a number that can be checked.
+// The library, floor by floor. Each floor is a maze drawn as a floor plan, one
+// character to a square, and raised into unit blocks: x runs across the plan,
+// z runs down it, y is up, and the ordinary floor's top is y = 3. A terrain
+// character says how high the floor and ceiling are there and what the room
+// is made of; any other character is a thing standing on the terrain next to it.
 
 import { THREE, T, Geo, makeMat, rainTex, LIT, rng, tileOf, part } from "./gfx.js";
 
 export const EMPTY = 0, WALL = 1, BOOK = 2, ONEWAY = 3, SPIKE = 4;
+const BRICK = 5, STONE = 6, PLASTER = 7, EVIL = 8, METAL = 9, CARPET = 10, PARQUET = 11, CONCRETE = 12, TILES = 13, CEIL = 14, INVIS = 15, PANEL = 16;
+export const isSolid = (c) => c !== EMPTY && c !== ONEWAY && c !== SPIKE;
 
-const SPREAD = { cultist: 1, acolyte: 1, imp: 1, thing: 1, drink: 1, treasure: 1, note: 1 };
+// What a kind of room is lined with: walls, floor, ceiling.
+const STY = {
+  lib: [BOOK, CARPET, CEIL], hall: [PANEL, PARQUET, CEIL], off: [PLASTER, TILES, PLASTER], vent: [METAL, METAL, METAL],
+  crypt: [STONE, CONCRETE, STONE], brick: [BRICK, CONCRETE, BRICK], evil: [EVIL, CARPET, STONE],
+};
+// Terrain: [floor top, ceiling, style, spikes on the floor].
+const TL = {
+  ".": [3, 7, "hall"], ",": [3, 6, "off"], ":": [3, 8, "lib"], ";": [3, 12, "lib"], "q": [3, 7, "lib"],
+  "=": [5, 7, "vent"], "V": [8, 10, "vent"],
+  "1": [4, 12, "lib"], "2": [5, 12, "lib"], "3": [6, 12, "lib"], "b": [7, 12, "lib"],
+  "x": [4, 8, "lib"], "y": [5, 9, "lib"], "E": [6, 10, "lib"],
+  "4": [4, 8, "hall"], "5": [5, 9, "hall"], "6": [6, 10, "hall"], "7": [7, 11, "hall"], "8": [8, 12, "hall"],
+  "^": [2, 7, "hall", 1], "~": [2, 12, "lib", 1],
+  "o": [3, 7, "crypt"], "O": [3, 11, "crypt"], "k": [3, 6, "brick"], "e": [3, 10, "evil"], "u": [1, 7, "crypt"],
+};
+// Things every floor has. A floor adds its own notes, puzzles, doors and signs.
+const OL = {
+  S: ["start"], L: ["lamp"], T: ["torch"], c: ["cultist"], a: ["acolyte"], i: ["imp"], t: ["thing"],
+  d: ["drink"], g: ["treasure"], K: ["check"], W: ["win"], Y: ["banner"], F: ["flame"],
+};
+const YAW = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
 
 class MapB {
-  constructor(w, h, d, sky) { this.w = w; this.h = h; this.d = d; this.g = new Uint8Array(w * h * d); this.objs = []; this.sky = sky; }
-  // Fills a block. z0 and z1 default to the whole width of the hall.
+  constructor(w, h, d, sky) { this.w = w; this.h = h; this.d = d; this.g = new Uint8Array(w * h * d); this.objs = []; this.sky = sky; this.warps = []; this.seq = null; }
   r(x, y, w, h, c, z0 = 0, z1 = this.d) {
     for (let j = y; j < y + h; j++) for (let k = z0; k < z1; k++) for (let i = x; i < x + w; i++) this.g[i + this.w * (k + this.d * j)] = c;
     return this;
   }
-  // A shelf to stand on, down the middle of the hall unless told otherwise.
-  plat(x, top, w, z0 = 3, z1 = this.d - 3) { return this.r(x, top - 1, w, 1, ONEWAY, z0, z1); }
-  // Creatures and pickups are scattered across the hall; everything else sits on its centre line.
-  o(t, x, y, extra) {
-    const mid = this.d / 2, z = SPREAD[t] ? mid + ((x * 7) % 5 - 2) * 1.1 : mid;
-    this.objs.push({ t, x, y, z, side: this.objs.length & 1, ...extra });
-    return this;
-  }
-  room() {
-    this.r(0, 0, this.w, 3, WALL);
-    if (this.sky) {
-      // A parapet round the roof.
-      return this.r(0, 3, this.w, 1, WALL, 0, 1).r(0, 3, this.w, 1, WALL, this.d - 1, this.d).r(0, 3, 1, 1, WALL).r(this.w - 1, 3, 1, 1, WALL);
-    }
-    return this.r(0, 3, 2, this.h - 3, WALL).r(this.w - 2, 3, 2, this.h - 3, WALL).r(0, this.h - 2, this.w, 2, WALL);
-  }
-  // A wall across the hall with one doorway, sealed by a hex until `flag` is set.
-  gate(x, flag) {
-    const a = this.d / 2 - 2, b = this.d / 2 + 2;
-    return this.r(x, 7, 2, this.h - 9, WALL).r(x, 3, 2, 4, WALL, 0, a).r(x, 3, 2, 4, WALL, b, this.d).o("door", x, 3, { w: 2, h: 4, z0: a, z1: b, flag });
-  }
+  plat(x, top, w, z0, z1) { return this.r(x, top - 1, w, 1, ONEWAY, z0, z1); }
+  o(t, x, y, extra) { this.objs.push({ t, x, y, z: this.d / 2, n: -1, ...extra }); return this; }
 }
 
-// solid: the cut face of floors and walls. top: what Lisa walks on. under:
-// the underside of anything overhead. back: what the hall's side walls are made of.
+// Raises a floor plan into a map. things: this floor's own object characters,
+// each [type, fields, terrain character to stand on if no neighbour will do].
+function plan(rows, things, h = 14) {
+  const W = rows[0].length, D = rows.length, m = new MapB(W, h, D, false), all = { ...OL, ...things };
+  const ter = new Array(W * D).fill(null), pend = [];
+  rows.forEach((row, z) => {
+    if (row.length !== W) throw new Error(`row ${z} is ${row.length} wide, not ${W}`);
+    for (let x = 0; x < W; x++) {
+      const ch = row[x];
+      if (ch === "#") continue;
+      if (TL[ch]) ter[x + z * W] = TL[ch]; else if (all[ch]) pend.push([x, z, ch]); else throw new Error(`unknown '${ch}' at ${x},${z}`);
+    }
+  });
+  const at = (x, z) => (x < 0 || z < 0 || x >= W || z >= D ? null : ter[x + z * W]);
+  const NB = [[-1, 0], [0, -1], [1, 0], [0, 1]];
+  // A thing stands on the terrain of the square beside it, and not on spikes if it can help it.
+  for (const [x, z, ch] of pend) {
+    let t = all[ch][2] ? TL[all[ch][2]] : null;
+    for (let pass = 0; pass < 2 && !t; pass++) for (const [dx, dz] of NB) { const c = at(x + dx, z + dz); if (c && (pass || !c[3])) { t = c; break; } }
+    if (!t) throw new Error(`nothing for '${ch}' to stand on at ${x},${z}`);
+    ter[x + z * W] = t;
+  }
+  // cf and cc: floor and ceiling of every square, -1 where it is solid. The test bots read these.
+  m.cf = new Int8Array(W * D).fill(-1); m.cc = new Int8Array(W * D);
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    const t = ter[x + z * W];
+    if (t) {
+      const st = STY[t[2]];
+      m.cf[x + z * W] = t[0]; m.cc[x + z * W] = t[1];
+      m.r(x, 0, 1, t[0], st[1], z, z + 1).r(x, t[1], 1, h - t[1], st[2], z, z + 1);
+      if (t[3]) m.r(x, t[0], 1, 1, SPIKE, z, z + 1);
+    } else {
+      // Solid rock takes the wall of whatever room it faces.
+      let mat = WALL;
+      for (const [dx, dz] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) { const c = at(x + dx, z + dz); if (c) { mat = STY[c[2]][0]; break; } }
+      m.r(x, 0, 1, h, mat, z, z + 1);
+    }
+  }
+  for (const [x, z, ch] of pend) {
+    const [type, fields] = all[ch], [f, c] = ter[x + z * W];
+    // Which wall it is against, if any: 0 the wall at lower z, 1 higher z, 2 lower x, 3 higher x.
+    let n = -1;
+    [[0, -1], [0, 1], [-1, 0], [1, 0]].some(([dx, dz], k) => { const t = at(x + dx, z + dz); if (!t || t[0] >= f + 3) { n = k; return true; } return false; });
+    const y = type === "lamp" ? Math.min(c - 1, f + 4.6) : type === "acolyte" ? Math.min(f + 2, c - 2.4) : type === "imp" ? Math.min(f + 4, c - 1.2) : type === "sw" ? f + 1.2 : f;
+    const o = { t: type, x, y, z: z + 0.5, n, f, c, ...fields };
+    if (n >= 0 && o.face === undefined) o.face = YAW[n];
+    if (type === "door") Object.assign(o, { w: 1, h: c - f, z0: z, z1: z + 1 });
+    if (type === "flame") o.h = Math.min(c - f, 5);
+    if (type === "prop") m.r(x, f, 1, 2, INVIS, z, z + 1);
+    m.objs.push(o);
+  }
+  return m;
+}
+
+const hint = (text, need) => ["hint", need ? { text, need } : { text }];
+const sign = (i, c) => ["sign", { i, c }];
+const door = (flag) => ["door", { flag }];
+
 const THEMES = {
-  lobby: { amb: [0.2, 0.18, 0.26], fog: [0.02, 0.015, 0.05], fogD: [9, 38], solid: T.panel, top: T.carpet, under: T.ceiling, back: "books" },
-  hall: { amb: [0.19, 0.18, 0.27], fog: [0.02, 0.015, 0.05], fogD: [9, 38], solid: T.panel, top: T.parquet, under: T.ceiling, back: "books" },
-  reading: { amb: [0.17, 0.2, 0.24], fog: [0.015, 0.025, 0.05], fogD: [9, 38], solid: T.panel, top: T.carpet, under: T.ceiling, back: "books" },
-  under: { amb: [0.13, 0.17, 0.15], fog: [0.01, 0.03, 0.02], fogD: [7, 30], solid: T.stoneBig, top: T.concrete, under: T.stoneBig, back: "crypt" },
-  roof: { amb: [0.26, 0.27, 0.42], fog: [0.07, 0.05, 0.13], fogD: [22, 90], solid: T.roofBig, top: T.roofBig, under: T.roofBig, back: null },
+  lobby: { amb: [0.17, 0.15, 0.22], fog: [0.02, 0.015, 0.05], fogD: [7, 30], solid: T.panel, top: T.carpet, under: T.ceiling },
+  hall: { amb: [0.16, 0.15, 0.23], fog: [0.02, 0.015, 0.05], fogD: [7, 30], solid: T.panel, top: T.parquet, under: T.ceiling },
+  reading: { amb: [0.15, 0.17, 0.21], fog: [0.015, 0.025, 0.05], fogD: [7, 30], solid: T.panel, top: T.carpet, under: T.ceiling },
+  under: { amb: [0.12, 0.16, 0.14], fog: [0.01, 0.03, 0.02], fogD: [6, 26], solid: T.stoneBig, top: T.concrete, under: T.stoneBig },
+  roof: { amb: [0.26, 0.27, 0.42], fog: [0.07, 0.05, 0.13], fogD: [22, 90], solid: T.roofBig, top: T.roofBig, under: T.roofBig },
 };
 
 function lobby() {
-  const m = new MapB(100, 18, 12).room();
-  m.o("start", 6, 3).o("win", 6, 6).o("lamp", 9, 8).o("win", 44, 7).o("win", 84, 6).o("lamp", 21, 9).o("lamp", 34, 8).o("lamp", 47, 10).o("lamp", 61, 8).o("lamp", 75, 8).o("lamp", 92, 8);
-  m.o("win", 20, 6).o("win", 60, 6);
-  m.o("hint", 6, 3, { text: "WASD or the arrows to run. Space to jump. Q and E, or a drag, turn the camera." });
-  m.o("sign", 11, 6, { i: 0, c: 1, side: 0 }).o("prop", 9, 3, { k: "catalog", side: 1 }).o("prop", 12, 3, { k: "crt", side: 1 }).o("prop", 16, 5, { k: "poster", side: 0 });
-  m.o("sign", 27, 6, { i: 1, c: 2, side: 1 }).o("sign", 69, 6, { i: 3, c: 0, side: 0 }).o("sign", 88, 6, { i: 5, c: 0, side: 1 }).o("prop", 86, 3, { k: "catalog", side: 0 });
-  m.r(16, 3, 3, 1, BOOK).r(19, 3, 3, 2, BOOK);
-  m.o("torch", 24, 7).o("banner", 26, 14).o("cultist", 29, 3);
-  m.o("hint", 23, 3, { text: "X or J: hit them with the book." });
-  m.r(36, 1, 4, 2, EMPTY).r(36, 1, 4, 1, SPIKE);
-  m.o("hint", 33, 3, { text: "Jump again in the air for a second jump. Shift or L to dash." });
-  m.plat(42, 6, 4).plat(48, 8, 4).o("treasure", 43, 6).o("note", 50, 8, { text: "catalogNote" }).o("imp", 52, 11);
-  m.o("cultist", 56, 3).o("cultist", 63, 3).o("torch", 59, 7).o("banner", 65, 14);
-  m.o("drink", 68, 3, { lock: "catalog" }).o("treasure", 70, 3, { lock: "catalog" }).o("puzzle", 73, 3, { id: "catalog" });
-  m.gate(78, "catalog");
-  m.o("check", 83, 3).o("exit", 94, 3, { to: 1 });
+  const m = plan([
+    "############################################",
+    "#,,,,,,,#Q..........#####.....#;;;;;;;;W;;;#",
+    "#,S,h,,,#....j...u..#####.....#;;;;;;;;;;;;#",
+    "#,,,,,,,......c.....^^^^......L;;;L;;i;;;;;#",
+    "#,,,L,,,#...........^^^^......#;;;;;;;;;;;;#",
+    "#,P,,M,,#.....L.....#####.....#;;1223bbbbbb#",
+    "###.#####R..........#####.....#;;;;;bbbngbb#",
+    "###.######.##############.#####.############",
+    "#...#g====.##,,,,,,,,,,,#.#####.....T......#",
+    "#.###d####.##,,,,d,,,,,,#.############.###.#",
+    "#.########.##,,,,,,,,,,,..#...L......#.#g#.#",
+    "#.#....T...##############.#.########.#.#.#.#",
+    "#.#.######.#....c..L..c...#.#......#.#...#.#",
+    "#...#....#...###########.##.#.####.#.#####.#",
+    "#####.##.#####;;;;;;;;;;.##....d.#.#.......#",
+    "#.....##..L...;;;p;;;;;;####################",
+    "#.#########.##;;;;;L;;;;A.L.K.......N.....X#",
+    "#.#g......#.##;;D;;G;;;;####################",
+    "#.#######...##;;;;O;;;;;####################",
+    "############################################",
+  ], {
+    h: hint("WASD or the arrows to run. Space to jump. Q and E, or a drag, turn the camera."),
+    j: hint("X or J: hit them with the book."),
+    u: hint("Jump again in the air for a second jump. Shift or L to dash."),
+    Q: sign(0, 1), R: sign(1, 2), O: sign(3, 0), N: sign(5, 0), P: ["prop", { k: "catalog" }], M: ["prop", { k: "crt" }],
+    n: ["note", { text: "catalogNote" }], p: ["puzzle", { id: "catalog" }], D: ["drink", { lock: "catalog" }], G: ["treasure", { lock: "catalog" }],
+    A: door("catalog"), X: ["exit", { to: 1 }],
+  });
   return { name: "The Lobby", theme: "lobby", map: m };
 }
 
 function hall() {
-  const m = new MapB(120, 26, 12).room();
-  m.o("start", 6, 3).o("win", 6, 12).o("win", 28, 14).o("win", 50, 14).o("win", 96, 8).o("win", 8, 5).o("win", 78, 5);
-  m.o("lamp", 11, 9).o("lamp", 46, 16).o("lamp", 60, 16).o("lamp", 43, 8).o("lamp", 71, 8).o("lamp", 84, 9).o("lamp", 103, 9).o("lamp", 112, 8);
-  m.o("sign", 9, 6, { i: 2, c: 1, side: 1 }).o("sign", 55, 6, { i: 4, c: 0, side: 0 }).o("sign", 97, 6, { i: 6, c: 2, side: 1 }).o("prop", 79, 3, { k: "catalog", side: 1 }).o("prop", 44, 5, { k: "poster", side: 0 });
-  m.o("hint", 7, 3, { text: "Run into a wall while falling, then jump, to kick off it." });
-  m.plat(9, 6, 3).r(14, 3, 4, 5, BOOK).r(22, 3, 4, 5, BOOK).r(30, 3, 4, 7, BOOK).r(38, 3, 5, 5, BOOK);
-  m.plat(18, 6, 4).plat(26, 6, 4).plat(34, 6, 4);
-  m.o("thing", 19, 3).o("treasure", 21, 3).o("thing", 28, 3).o("drink", 26, 3).o("cultist", 35, 3);
-  m.o("imp", 20, 12).o("imp", 35, 14).o("torch", 20, 9).o("torch", 36, 9);
-  m.o("cultist", 48, 3).o("cultist", 62, 3).o("torch", 58, 7).o("banner", 52, 13).o("banner", 68, 13);
-  m.plat(46, 7, 3).plat(53, 7, 4).o("acolyte", 55, 8).plat(50, 10, 3).plat(56, 13, 5).o("treasure", 58, 13).plat(64, 10, 3).o("drink", 65, 10, { lock: "moons" });
-  m.o("note", 45, 3, { text: "moonNote" }).o("puzzle", 69, 3, { id: "moons" });
-  m.gate(74, "moons");
-  m.o("item", 82, 3, { id: "book" }).o("sw", 88, 6, { flag: "sw2" });
-  m.o("hint", 84, 3, { text: "C or K: magic missile. It spends focus, and the sigil in the air ahead is listening.", need: "book" });
-  m.gate(90, "sw2");
-  m.o("check", 94, 3).o("cultist", 99, 3).o("acolyte", 105, 6).o("thing", 109, 3).o("torch", 102, 7).o("exit", 115, 3, { to: 2 });
+  const m = plan([
+    "############################################",
+    "#;;;;;;W;;;;#qqqqqqqqqqq#qqq#bgbbbbbDbbb321#",
+    "#;S;;;;;;;;;#q#q#######q#q#q#;;;;;;;;;;;;;;#",
+    "#;;;;h;;;;;;qqqq#qqgqq#q#q#q#;;;L;;;;a;;;L;#",
+    "#;;;L;;t;;;;#q###q###q#qqq#qq;;;;;;;;;;;;;W#",
+    "#;;;;;;;;;;;#qqqqq#tqq#q###q#;;;;;;i;;;;;;;#",
+    "#;;T;;;;;;;;#q#####q###qqq#q#;;;;p;;;;;;;;;#",
+    "#;;;;;;;;;;;#qqqcqqqqqq#q#q##;;;;;;;;;;;;;;#",
+    "####.###########q#####q#q#qq#########A######",
+    "#....#g=====..#qqq#n#qqqq#q##,,,,,,#...#.K.#",
+    "#.####.#####.##q###q#q####q##,,I,,,..j.B...#",
+    "#.#....#...#.#qqqqqqq#qqqqq##,,,,,,#.z.#.X.#",
+    "#.#.####.#.#.###q#####q#####################",
+    "#.#......#.#...........c.........d##########",
+    "#.########.#####################.###########",
+    "#..........T.....................###########",
+    "############################################",
+  ], {
+    h: hint("The stacks ahead are a maze. Some aisles end in something worth the walk."),
+    j: hint("C or K: magic missile. It spends focus, and the sigil in this room is listening.", "book"),
+    n: ["note", { text: "moonNote" }], p: ["puzzle", { id: "moons" }], D: ["drink", { lock: "moons" }],
+    A: door("moons"), B: door("sw2"), I: ["item", { id: "book" }], z: ["sw", { flag: "sw2" }], X: ["exit", { to: 2 }],
+  });
   return { name: "The Great Hall", theme: "hall", map: m };
 }
 
+// The stacks that fold over on themselves. Each way out of the middle room
+// runs round a corner and is joined, without a seam, to the way in on the
+// opposite side: leave by the east stairs and you come back in from the west,
+// one flight higher than you can possibly be. The second half of each
+// corridor is built twice, once at each end, so the join cannot be seen.
+const STACKS = [
+  "##q###############",
+  "##qqqqLqqq######EE",
+  "#########q######E#",
+  "#########q######E#",
+  "#########q######E#",
+  "######;;;;;;;###L#",
+  "VVVVVV;;;;;;;###E#",
+  "######;;;;;;;###E#",
+  "##qqqq;;;L;;;xyEE#",
+  "##q###;;;;;;;#####",
+  "##q###;;n;;;;Zqqqq",
+  "##q###;;;;;;;#####",
+  "##L######q########",
+  "##q######q########",
+  "##q######q########",
+  "#qq######qqqqLqqq#",
+  "################q#",
+];
+
 function reading() {
-  const m = new MapB(124, 22, 12).room();
-  m.o("start", 6, 3).o("win", 4, 8).o("win", 22, 10).o("win", 72, 8).o("win", 108, 8).o("win", 54, 5).o("win", 90, 5);
-  m.o("lamp", 9, 8).o("lamp", 24, 10).o("lamp", 44, 9).o("lamp", 65, 8).o("lamp", 80, 9).o("lamp", 93, 8).o("lamp", 101, 8).o("lamp", 116, 9);
-  m.o("sign", 13, 6, { i: 0, c: 1, side: 1 }).o("sign", 57, 6, { i: 7, c: 0, side: 0 }).o("sign", 99, 6, { i: 5, c: 0, side: 1 }).o("prop", 69, 3, { k: "crt", side: 1 });
-  m.r(12, 3, 26, 1, SPIKE);
-  m.plat(13, 6, 4).plat(20, 7, 4).plat(27, 6, 4).plat(33, 8, 4);
-  m.o("imp", 18, 11).o("imp", 30, 12).o("treasure", 34, 8).o("acolyte", 43, 5);
-  m.o("check", 39, 3).plat(37, 6, 3).plat(41, 9, 4);
-  m.o("hint", 39, 3, { text: "The sigil behind the wall only answers to magic. Find a line to it." });
-  m.gate(47, "sw3").r(47, 10, 2, 1, EMPTY, 4, 8).o("sw", 52, 10, { flag: "sw3" });
-  m.o("cultist", 54, 3).o("thing", 58, 3).o("cultist", 61, 3).o("torch", 56, 7).o("banner", 60, 13);
-  m.o("puzzle", 64, 3, { id: "candles" }).o("drink", 51, 3, { lock: "candles" }).o("treasure", 50, 3, { lock: "candles" });
-  m.gate(67, "candles");
-  m.o("torch", 73, 8).o("torch", 91, 8).o("banner", 78, 14).o("banner", 86, 14);
-  m.o("brute", 87, 3, { flag: "brute3" }).o("item", 82, 3, { id: "charm", lock: "brute3" });
-  m.gate(96, "has_charm");
-  m.o("hint", 100, 3, { text: "R or U: the charm turns back three seconds. It can take back a death.", need: "charm" });
-  m.o("check", 99, 3).r(103, 3, 8, 1, SPIKE).plat(104, 6, 2).plat(108, 7, 2);
-  m.o("imp", 106, 11).o("acolyte", 114, 5).o("exit", 119, 3, { to: 3 });
+  const left = (i) => (i < 6 ? "#" + "5678"[Math.min(i, 3)] + "###########" : i === 6 ? "#8VVVVVVVVVVV" : "#############");
+  const right = (i) => (i === 8 ? "#,,,,,,,#####" : i === 9 ? "#,,d,,,,#####" : i === 10 ? "..K....L...X#" : "#############");
+  const bx = 13, bz = 11;
+  const m = plan([
+    "############################################",
+    "#:::::#~~~~~~~~~~#####,,,,,,#;;;;;;;;;;;;W;#",
+    "#:S:::#~;;;~~;;;~#####,,p,,,#;;;;;;;;;;;;;;#",
+    "#::h:::;;~;~~;~;;A...j,,,,,,C;;;;;U;;;;;I;;#",
+    "#:::::#~~~;~~;~~~#####,D,G,,#;;;;;;;;;;;;;;#",
+    "#::L::#~~~;;;;~z~#####,,,,,,#;;;L;;;;;;L;;;#",
+    "#:::::#~~~;~~~~~~############;;;;;;;;;;;;;;#",
+    "#:::::#~~~g~~~i~~############;;;;;;;;;;;;;;#",
+    "########################################H###",
+    "#.T.......c.......a........L.....c...K..L..#",
+    "#4##########################################",
+    ...STACKS.map((row, i) => left(i) + row + right(i)),
+    "############################################",
+  ], {
+    h: hint("Keep to the carpet. The floor between the walkways has grown teeth."),
+    j: hint("The sigil out on the spikes only answers to magic."),
+    p: ["puzzle", { id: "candles" }], D: ["drink", { lock: "candles" }], G: ["treasure", { lock: "candles" }],
+    A: door("sw3"), z: ["sw", { flag: "sw3" }, ";"], C: door("candles"), U: ["brute", { flag: "brute3" }],
+    I: ["item", { id: "charm", lock: "brute3" }], H: door("has_charm"), n: ["note", { text: "stacksNote" }], Z: door("stacks"), X: ["exit", { to: 3 }],
+  });
+  // Where each corridor is joined to its twin: crossing the plane `p` on axis
+  // `ax` in direction `s`, inside the box, moves Lisa by d.
+  m.warps = [
+    { name: "E", ax: "z", p: bz + 5, s: -1, x0: bx + 16, x1: bx + 17, z0: bz + 4, z1: bz + 6, d: [-14, -3, 7] },
+    { name: "W", ax: "z", p: bz + 12, s: 1, x0: bx + 2, x1: bx + 3, z0: bz + 11, z1: bz + 13, d: [14, 3, -7] },
+    { name: "N", ax: "x", p: bx + 6, s: -1, x0: bx + 5, x1: bx + 7, z0: bz + 1, z1: bz + 2, d: [7, 0, 14] },
+    { name: "S", ax: "x", p: bx + 13, s: 1, x0: bx + 12, x1: bx + 14, z0: bz + 15, z1: bz + 16, d: [-7, 0, -14] },
+  ];
+  m.seq = { order: "EENW", flag: "stacks" };
   return { name: "The Reading Room", theme: "reading", map: m };
 }
 
 function under() {
-  const m = new MapB(128, 22, 12).room();
-  m.o("start", 6, 3).o("torch", 7, 7).o("torch", 34, 10).o("torch", 48, 7).o("torch", 92, 7).o("torch", 112, 8).o("torch", 20, 8).o("torch", 62, 7);
-  m.o("lamp", 25, 11).o("lamp", 60, 8).o("lamp", 96, 8).o("lamp", 120, 8).o("banner", 42, 14).o("banner", 106, 14);
-  m.o("sign", 40, 6, { i: 4, c: 0, side: 0 }).o("sign", 58, 6, { i: 7, c: 0, side: 1 }).o("sign", 114, 6, { i: 5, c: 0, side: 0 });
-  m.r(10, 3, 4, 2, WALL).r(14, 3, 6, 4, WALL).r(31, 3, 5, 4, WALL);
-  m.plat(22, 8, 3).plat(27, 8, 3).plat(20, 5, 2).plat(29, 5, 2);
-  m.o("thing", 23, 3).o("thing", 27, 3).o("treasure", 25, 3).o("imp", 25, 12).o("imp", 17, 12);
-  m.o("check", 38, 3).o("cultist", 41, 3).o("acolyte", 45, 6).o("cultist", 47, 3);
-  m.o("note", 37, 3, { text: "ringNote" }).o("puzzle", 52, 3, { id: "rings" });
-  m.gate(55, "rings");
-  m.o("drink", 59, 3).o("acolyte", 62, 6).o("cultist", 65, 3).o("acolyte", 68, 7).o("item", 70, 3, { id: "cloak" });
-  m.gate(73, "has_cloak");
-  m.o("hint", 74, 3, { text: "V or I: the cloak of darkness. While it holds, nothing can touch you.", need: "cloak" });
-  m.r(75, 7, 14, 13, WALL).o("flame", 79, 3, { h: 4 }).o("flame", 82, 3, { h: 4 }).o("flame", 85, 3, { h: 4 });
-  m.o("check", 91, 3).o("drink", 94, 3).o("thing", 98, 3).o("acolyte", 102, 7).o("brute", 110, 3, { flag: "brute4" });
-  m.o("treasure", 118, 3, { lock: "brute4" }).o("exit", 123, 3, { to: 4 });
+  const m = plan([
+    "############################################",
+    "#ooooo#kkkkkTkkkk#eeeeeeeee#kkkkkckkkk#OOOO#",
+    "#oSooo#k########k#eeceeeaee#k########k#OOOO#",
+    "#ooooook#uuuuuu#kkeeeepeeeeAk#,,,,,,#kkOOIO#",
+    "#oooTo#k#uunutu#k#eeeeLeeee#k#,,d,,,#k#OOOO#",
+    "#ooooo#k#uuuugu#k#eeeYeeeee#k#,,,L,,kk#OOOO#",
+    "###o###kkkkkTkkkk###########kkkkkTkkkk##H###",
+    "###o####################################h###",
+    "#ooi###kkkkkkkkkkkkkkKkkkFkkkFkkkFkkkkkkk###",
+    "#odo###k####################################",
+    "#####OOOOOOOOOOOOOO#########################",
+    "#####OOOOOOOTOOOOOO#########################",
+    "#####OOOOOOOOOOOOOO#########################",
+    "#####OOOOOOBOOOOOOOoooooKoooX###############",
+    "#####OOOOOOOOOOOOOO#########################",
+    "#####OOTOOOOOOOGOOO#########################",
+    "############################################",
+  ], {
+    h: hint("V or I: the cloak of darkness. While it holds, nothing can touch you.", "cloak"),
+    n: ["note", { text: "ringNote" }], p: ["puzzle", { id: "rings" }], A: door("rings"), I: ["item", { id: "cloak" }], H: door("has_cloak"),
+    B: ["brute", { flag: "brute4" }], G: ["treasure", { lock: "brute4" }], X: ["exit", { to: 4 }],
+  });
   return { name: "The Undercroft", theme: "under", map: m };
 }
 
 function roof() {
-  const m = new MapB(60, 24, 24, true).room();
+  const m = new MapB(60, 24, 24, true);
+  m.r(0, 0, 60, 3, WALL).r(0, 3, 60, 1, WALL, 0, 1).r(0, 3, 60, 1, WALL, 23, 24).r(0, 3, 1, 1, WALL).r(59, 3, 1, 1, WALL);
   m.o("start", 6, 3).plat(11, 6, 6, 9, 15).plat(43, 6, 6, 9, 15).plat(22, 8, 16, 9, 15).plat(27, 6, 6, 3, 7).plat(27, 6, 6, 17, 21);
   m.o("drink", 29, 8).o("drink", 54, 3, { z: 5 }).o("drink", 8, 3, { z: 19 }).o("boss", 44, 9);
   return { name: "The Roof", theme: "roof", map: m };
@@ -146,6 +272,7 @@ export const TEXT = {
   catalogNote: "One of your own index cards, pinned where you left it:\n\n\"Occult and the unexplained: 133. If the numbers ever go strange, count the corners.\"",
   moonNote: "Your handwriting, on the end of a shelf:\n\n\"The oak case. Shelve them as the moon grows: dark first, full last.\"",
   ringNote: "A staff memo, signed L.:\n\n\"The vault wheel has three rings and they drag on each other. Bring every mark to the top. Start from the inside.\"",
+  stacksNote: "Your own shelving note, in pencil, from the last time this happened:\n\n\"When the 800s fold over on themselves, do not trust the doors. Take the stairs up, twice. Then the north aisle. Then leave by the west, and the stacks will let go.\"",
   got_book: "The Book of Magic Spells.\n\nOne page is still warm. You read it once and it stays read: magic missile, a purple ray from the palms.\n\nPress C or K to cast. It spends focus, and focus comes back on its own.",
   got_charm: "The Charm of the Apocrypha.\n\nA silver and red pentagram on a chain. Worn, it turns back the last three seconds, for you and for everything near you.\n\nPress R or U. It will even take back a death, if you are quick.",
   got_cloak: "The Cloak of Darkness.\n\nIt shrouds the wearer from harm. Fire and claws pass through you while it holds, and the things hunting you lose sight of you.\n\nPress V or I.",
@@ -153,7 +280,6 @@ export const TEXT = {
 
 export const DECO = { win: 1, torch: 1, lamp: 1, banner: 1, sign: 1, prop: 1 };
 const SIGN_COL = [[1, 0.1, 0.06], [1, 0.85, 0.5], [0.3, 1, 0.45]];
-const GREY = [0.45, 0.45, 0.45];
 
 const hash = (x, y) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0;
 
@@ -175,98 +301,97 @@ export function buildLevel(L) {
   const group = new THREE.Group(), lights = [];
   const vox = (x, y, z) => G[x + W * (z + D * y)];
   const inside = (x, y, z) => x >= 0 && x < W && y >= 0 && y < H && z >= 0 && z < D;
-  const solid = (x, y, z) => { if (!inside(x, y, z)) return true; const c = vox(x, y, z); return c === WALL || c === BOOK; };
   // A face is drawn only where it meets air that Lisa could be standing in.
-  const open = (x, y, z) => (inside(x, y, z) ? !solid(x, y, z) : sky && y >= H);
+  const open = (x, y, z) => { if (!inside(x, y, z)) return sky && y >= H; const c = vox(x, y, z); return !isSolid(c) || c === INVIS; };
   const nChunks = Math.ceil(W / 16);
   const lit = [], glow = [], rain = [];
   for (let i = 0; i < nChunks; i++) { lit.push(new Geo()); glow.push(new Geo()); rain.push(new Geo()); }
   const ch = (x) => Math.max(0, Math.min(nChunks - 1, x >> 4));
+  // What each kind of block shows on its sides, top and underside.
+  const MAT = {
+    [WALL]: [th.solid, th.top, th.under], [BOOK]: [T.shelf, T.wood, T.wood], [BRICK]: [T.brickBig, T.concrete, T.brickBig],
+    [STONE]: [T.stoneBig, T.concrete, T.stoneBig], [PLASTER]: [T.wall, T.wall, T.wall], [EVIL]: [T.shelfEvil, T.wood, T.wood],
+    [METAL]: [T.tower, T.tower, T.tower], [CARPET]: [T.panel, T.carpet, T.panel], [PARQUET]: [T.panel, T.parquet, T.ceiling],
+    [CONCRETE]: [T.stoneBig, T.concrete, T.stone], [TILES]: [T.wall, T.tiles, T.wall], [CEIL]: [T.panel, T.wood, T.ceiling], [PANEL]: [T.panel, T.wood, T.ceiling],
+  };
   // A big photograph is spread over several tiles; a one-cell texture repeats.
-  const at = (cell, x, y) => (cell[2] > 1 ? tileOf(cell, x, y) : cell);
-  const blockHash = (x, y) => hash(x >> 2, y >> 2);
-  // A rectangle on one of the hall's two long walls, `off` out from it, wound to face the room.
-  const wq = (g, side, x0, y0, x1, y1, off, cell, col, emi, uv) => (side
-    ? g.quad([x1, y0, D - off], [x0, y0, D - off], [x0, y1, D - off], [x1, y1, D - off], cell, col, emi, uv)
-    : g.quad([x0, y0, off], [x1, y0, off], [x1, y1, off], [x0, y1, off], cell, col, emi, uv));
+  const at = (cell, u, v) => (cell[2] > 1 ? tileOf(cell, u, v) : cell);
 
   for (let y = 0; y < H; y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const c = vox(x, y, z), g = lit[ch(x)];
-    if (c === WALL || c === BOOK) {
-      const book = c === BOOK, shelf = book && (blockHash(x + 2, z) % 5 === 0 ? T.shelfEvil : T.shelf);
-      // u is the coordinate that runs left to right across the face as seen from outside.
-      const side = (u) => (book ? tileOf(shelf, u, y - 3) : at(th.solid, u, y));
-      const S = [0.88, 0.88, 0.88], X = x + 1, Y = y + 1, Z = z + 1;
-      if (open(x, y, z + 1)) g.quad([x, y, Z], [X, y, Z], [X, Y, Z], [x, Y, Z], side(x), S);
-      if (open(x, y, z - 1)) g.quad([X, y, z], [x, y, z], [x, Y, z], [X, Y, z], side(-x - 1), S);
-      if (open(x + 1, y, z)) g.quad([X, y, Z], [X, y, z], [X, Y, z], [X, Y, Z], side(-z - 1), S);
-      if (open(x - 1, y, z)) g.quad([x, y, z], [x, y, Z], [x, Y, Z], [x, Y, z], side(z), S);
-      if (open(x, y + 1, z)) g.quad([x, Y, Z], [X, Y, Z], [X, Y, z], [x, Y, z], book ? T.wood : at(th.top, x, z));
-      if (open(x, y - 1, z)) g.quad([x, y, z], [X, y, z], [X, y, Z], [x, y, Z], at(th.under, x, z), [0.8, 0.8, 0.8]);
-    } else if (c === ONEWAY) {
+    if (c === ONEWAY) {
       const same = (dx, dz) => inside(x + dx, y, z + dz) && vox(x + dx, y, z + dz) === ONEWAY;
       g.box(x, y + 0.78, z, x + 1, y + 1, z + 1, { cell: T.wood, skip: (same(-1, 0) ? "l" : "") + (same(1, 0) ? "r" : "") + (same(0, 1) ? "f" : "") + (same(0, -1) ? "b" : "") });
     } else if (c === SPIKE) {
       for (let k = 0; k < 2; k++) g.tube({ n: 4, y0: y, y1: y + 0.8, r0: [0.2, 0.2], r1: [0.01, 0.01], c0: [x + 0.28 + k * 0.44, z + 0.3 + k * 0.4], cell: T.tower, col: [0.9, 0.3, 0.3] });
+    } else if (c !== EMPTY && c !== INVIS) {
+      const m = MAT[c], k = c === METAL ? 0.6 : 0.9, S = [k, k, k * (c === METAL ? 1.15 : 1)], X = x + 1, Y = y + 1, Z = z + 1;
+      // u is the coordinate that runs left to right across the face as seen from outside.
+      const side = (u) => at(m[0], u, y - 3);
+      if (open(x, y, z + 1)) g.quad([x, y, Z], [X, y, Z], [X, Y, Z], [x, Y, Z], side(x), S);
+      if (open(x, y, z - 1)) g.quad([X, y, z], [x, y, z], [x, Y, z], [X, Y, z], side(-x - 1), S);
+      if (open(x + 1, y, z)) g.quad([X, y, Z], [X, y, z], [X, Y, z], [X, Y, Z], side(-z - 1), S);
+      if (open(x - 1, y, z)) g.quad([x, y, z], [x, y, Z], [x, Y, Z], [x, Y, z], side(z), S);
+      if (open(x, y + 1, z)) g.quad([x, Y, Z], [X, Y, Z], [X, Y, z], [x, Y, z], at(m[1], x, z), c === METAL ? S : undefined);
+      if (open(x, y - 1, z)) g.quad([x, y, z], [X, y, z], [X, y, Z], [x, y, Z], at(m[2], x, z), [0.8 * k / 0.9, 0.8 * k / 0.9, 0.8 * k / 0.9]);
     }
   }
 
-  // The two long walls of the hall. Windows replace the wall behind them.
-  if (th.back) {
-    const hole = [new Uint8Array(W * H), new Uint8Array(W * H)];
-    for (const o of map.objs) if (o.t === "win") for (let j = 0; j < 6; j++) for (let i = 0; i < 4; i++) hole[o.side][o.x + i + (o.y + j) * W] = 1;
-    for (let side = 0; side < 2; side++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      if (solid(x, y, side ? D - 1 : 0) || hole[side][x + y * W]) continue;
-      // The far wall is seen from its other side, so a picture spread over
-      // several tiles has to be laid out in the opposite order there.
-      const hs = hash(x + side * 977, y), bh = blockHash(x + side * 40, y), tx = side ? -x - 1 : x;
-      let cell, s = 0.75;
-      if (th.back === "crypt") cell = bh % 5 === 0 ? tileOf(T.shelfEvil, tx, y) : bh % 7 === 1 ? tileOf(T.brickBig, tx, y) : hs % 23 === 0 ? T.flesh : tileOf(T.stoneBig, tx, y);
-      else if (y < 5) cell = T.panel;
-      else if (((x >> 2) + side) % 3 !== 2) cell = tileOf(blockHash(x + side * 40, y - 5) % 9 === 0 ? T.shelfEvil : T.shelf, tx, y - 5);
-      else { cell = T.wall; s = 0.8; }
-      wq(lit[ch(x)], side, x, y, x + 1, y + 1, 0, cell, [s, s, s]);
-    }
-  }
+  // A rectangle on the wall an object is against: w wide, centred on its
+  // square, `off` out from the wall, wound to face the room.
+  const wq = (g, o, y0, w, h, off, cell, col, emi, uv) => {
+    const cx = o.n === 2 ? o.x : o.n === 3 ? o.x + 1 : o.x + 0.5, cz = o.n === 0 ? o.z - 0.5 : o.n === 1 ? o.z + 0.5 : o.z, r = w / 2;
+    const a = o.n === 0 ? [cx - r, cz + off] : o.n === 1 ? [cx + r, cz - off] : o.n === 2 ? [cx + off, cz + r] : [cx - off, cz - r];
+    const b = o.n === 0 ? [cx + r, cz + off] : o.n === 1 ? [cx - r, cz - off] : o.n === 2 ? [cx + off, cz - r] : [cx - off, cz + r];
+    g.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y0 + h, b[1]], [a[0], y0 + h, a[1]], cell, col, emi, uv);
+  };
+  const NRM = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  // A point `d` out into the room from the middle of that wall.
+  const out = (o, d) => { const n = NRM[o.n], cx = o.n === 2 ? o.x : o.n === 3 ? o.x + 1 : o.x + 0.5, cz = o.n === 0 ? o.z - 0.5 : o.n === 1 ? o.z + 0.5 : o.z; return [cx + n[0] * d, cz + n[1] * d]; };
 
   for (const o of map.objs) {
-    const g = lit[ch(o.x)], f = glow[ch(o.x)], { x, y, side } = o, wz = side ? D : 0, inz = side ? -1 : 1;
-    if (o.t === "win") {
-      wq(g, side, x, y, x + 4, y + 6, 0.02, T.window, [0.9, 0.9, 1], 0.85);
-      wq(rain[ch(x)], side, x, y, x + 4, y + 6, 0.06, T.white, [0.5, 0.6, 0.9], 1, [x / 4, x / 4 + 1, y / 4, y / 4 + 1.5]);
-      lights.push({ x: x + 2, y: y + 3, z: wz + inz * 1.5, r: 0.1, g: 0.14, b: 0.34, rad: 9, flick: 0 });
-    } else if (o.t === "torch") {
-      const z = wz + inz * 0.3;
-      g.box(x + 0.4, y - 0.5, z - 0.3, x + 0.6, y + 0.1, z + 0.3, { cell: T.tower, col: [0.4, 0.35, 0.35] });
-      // Two crossed cards, so the flame has a shape from any side.
-      f.quad([x + 0.1, y, z], [x + 0.9, y, z], [x + 0.9, y + 1.2, z], [x + 0.1, y + 1.2, z], T.flame, [1, 0.3, 0.16], 1);
-      f.quad([x + 0.5, y, z - 0.4], [x + 0.5, y, z + 0.4], [x + 0.5, y + 1.2, z + 0.4], [x + 0.5, y + 1.2, z - 0.4], T.flame, [1, 0.3, 0.16], 1);
-      lights.push({ x: x + 0.5, y: y + 0.6, z: wz + inz * 1.4, r: 1.25, g: 0.2, b: 0.1, rad: 9, flick: 1 });
-    } else if (o.t === "lamp") {
+    if (!DECO[o.t]) continue;
+    const g = lit[ch(o.x)], f = glow[ch(o.x)], x = o.x, tall = o.c - o.f >= 8;
+    if (o.t === "lamp") {
       // A globe on a cord, the sodium colour of the library's own lamps.
-      const z = o.z;
-      g.box(x + 0.48, y + 0.4, z - 0.02, x + 0.52, H - 2, z + 0.02, { col: [0.05, 0.05, 0.05], skip: "td" });
+      const y = o.y, z = o.z;
+      g.box(x + 0.48, y + 0.4, z - 0.02, x + 0.52, o.c, z + 0.02, { col: [0.05, 0.05, 0.05], skip: "td" });
       g.tube({ n: 8, y0: y - 0.12, y1: y + 0.16, r0: [0.14, 0.14], r1: [0.3, 0.3], c0: [x + 0.5, z], cell: T.globe, v1: 0.5, emi: 1, cap: "b" });
       g.tube({ n: 8, y0: y + 0.16, y1: y + 0.44, r0: [0.3, 0.3], r1: [0.14, 0.14], c0: [x + 0.5, z], cell: T.globe, v0: 0.5, emi: 1, cap: "t" });
-      lights.push({ x: x + 0.5, y: y - 0.4, z, r: 1.0, g: 0.62, b: 0.24, rad: 11, flick: 0 });
+      lights.push({ x: x + 0.5, y: y - 0.4, z, r: 1.0, g: 0.62, b: 0.24, rad: 10, flick: 0 });
+    } else if (o.t === "prop") {
+      // Furniture: a box with the photograph on every side.
+      if (o.k === "catalog") g.box(x + 0.05, o.f, o.z - 0.45, x + 0.95, o.f + 2, o.z + 0.45, { cell: T.catalog, top: T.tower });
+      else { g.box(x, o.f, o.z - 0.5, x + 1, o.f + 0.9, o.z + 0.5, { cell: T.wood }); g.box(x + 0.1, o.f + 0.9, o.z - 0.4, x + 0.9, o.f + 1.7, o.z + 0.4, { cell: T.crt, top: T.tower }); }
+    } else if (o.t === "torch" && o.n < 0) {
+      // Away from any wall a torch is a brazier on a pole.
+      g.box(x + 0.44, o.f, o.z - 0.06, x + 0.56, o.f + 1.5, o.z + 0.06, { cell: T.tower, col: [0.4, 0.35, 0.35] });
+      f.quad([x + 0.1, o.f + 1.5, o.z], [x + 0.9, o.f + 1.5, o.z], [x + 0.9, o.f + 2.7, o.z], [x + 0.1, o.f + 2.7, o.z], T.flame, [1, 0.3, 0.16], 1);
+      f.quad([x + 0.5, o.f + 1.5, o.z - 0.4], [x + 0.5, o.f + 1.5, o.z + 0.4], [x + 0.5, o.f + 2.7, o.z + 0.4], [x + 0.5, o.f + 2.7, o.z - 0.4], T.flame, [1, 0.3, 0.16], 1);
+      lights.push({ x: x + 0.5, y: o.f + 2.2, z: o.z, r: 1.25, g: 0.2, b: 0.1, rad: 9, flick: 1 });
+    } else if (o.n < 0) continue;
+    else if (o.t === "win") {
+      const w = tall ? 3.4 : 2.4, h = tall ? 5.1 : 2.6, y = o.f + (tall ? 1.6 : 1.1), p = out(o, 1.5);
+      wq(g, o, y, w, h, 0.02, T.window, [0.9, 0.9, 1], 0.85);
+      wq(rain[ch(x)], o, y, w, h, 0.06, T.white, [0.5, 0.6, 0.9], 1, [x / 4, x / 4 + 1, y / 4, y / 4 + 1.5]);
+      lights.push({ x: p[0], y: y + h / 2, z: p[1], r: 0.1, g: 0.14, b: 0.34, rad: 9, flick: 0 });
+    } else if (o.t === "torch") {
+      const p = out(o, 0.3), q = out(o, 1.2), y = o.f + 2;
+      g.box(p[0] - 0.1, y - 0.5, p[1] - 0.1, p[0] + 0.1, y + 0.1, p[1] + 0.1, { cell: T.tower, col: [0.4, 0.35, 0.35] });
+      // Two crossed cards, so the flame has a shape from any side.
+      f.quad([p[0] - 0.4, y, p[1]], [p[0] + 0.4, y, p[1]], [p[0] + 0.4, y + 1.2, p[1]], [p[0] - 0.4, y + 1.2, p[1]], T.flame, [1, 0.3, 0.16], 1);
+      f.quad([p[0], y, p[1] - 0.4], [p[0], y, p[1] + 0.4], [p[0], y + 1.2, p[1] + 0.4], [p[0], y + 1.2, p[1] - 0.4], T.flame, [1, 0.3, 0.16], 1);
+      lights.push({ x: q[0], y: y + 0.6, z: q[1], r: 1.25, g: 0.2, b: 0.1, rad: 9, flick: 1 });
     } else if (o.t === "banner") {
-      wq(g, side, x, y - 4, x + 1.6, y, 0.06, T.robe, [0.9, 0.5, 0.5]);
-      wq(g, side, x + 0.15, y - 2.2, x + 1.45, y - 0.9, 0.1, T.sigil, [0.02, 0, 0], 1);
+      const h = Math.min(4, o.c - o.f - 1.2);
+      wq(g, o, o.f + 1, 1.6, h, 0.06, T.robe, [0.9, 0.5, 0.5]);
+      wq(g, o, o.f + 1 + h * 0.45, 1.3, 1.3, 0.1, T.sigil, [0.02, 0, 0], 1);
     } else if (o.t === "sign") {
       // Neon lettering on the wall, and the light it throws.
-      const c = SIGN_COL[o.c];
-      wq(f, side, x, y, x + 4, y + 1, 0.12, T["sign" + o.i], c, 1);
-      wq(f, side, x - 1, y - 1, x + 5, y + 2, 0.14, T.glow, [c[0] * 0.3, c[1] * 0.3, c[2] * 0.3], 1);
-      lights.push({ x: x + 2, y: y + 0.5, z: wz + inz * 1.6, r: c[0] * 0.9, g: c[1] * 0.9, b: c[2] * 0.9, rad: 8.5, flick: o.c === 0 ? 1 : 0 });
-    } else if (o.t === "prop") {
-      // Furniture against the wall: a box with the photograph on the side that faces the room.
-      const face = (x0, y0, x1, y1, dep, cell) => {
-        const z0 = side ? D - dep : 0, z1 = side ? D : dep;
-        g.box(x0, y0, z0, x1, y1, z1, { cell: T.tower, col: GREY, [side ? "back" : "front"]: cell, skip: side ? "fd" : "bd" });
-      };
-      if (o.k === "catalog") face(x, y, x + 2, y + 2.2, 0.7, T.catalog);
-      else if (o.k === "crt") { face(x - 0.2, y, x + 1.7, y + 0.9, 1, T.wood); face(x + 0.2, y + 0.9, x + 1.4, y + 1.9, 0.9, T.crt); }
-      else wq(g, side, x, y, x + 1.1, y + 1.9, 0.03, T.poster, [0.85, 0.85, 0.85]);
+      const c = SIGN_COL[o.c], p = out(o, 1.5);
+      wq(f, o, o.f + 2.3, 3.2, 0.8, 0.12, T["sign" + o.i], c, 1);
+      wq(f, o, o.f + 1.5, 5, 2.4, 0.14, T.glow, [c[0] * 0.3, c[1] * 0.3, c[2] * 0.3], 1);
+      lights.push({ x: p[0], y: o.f + 2.7, z: p[1], r: c[0] * 0.9, g: c[1] * 0.9, b: c[2] * 0.9, rad: 8.5, flick: o.c === 0 ? 1 : 0 });
     }
   }
 

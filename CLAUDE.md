@@ -46,16 +46,25 @@ you bump `three` in `package.json`, copy the two `three.*.min.js` files again.
   with `rembg i` into a `cut/` folder beside them). Cell positions in the bake
   script must match the table `T` in `js/gfx.js`.
 - People and demons are front-view photos projected through tubes (`Geo.tube`).
-- Levels are halls of unit blocks built in code in `js/world.js`: x down the
-  hall, y up, z across it, ground top y = 3. A heading `dir` points along
-  (sin dir, cos dir) in x and z.
+- Each floor is a maze drawn as a floor plan in `js/world.js`, one character
+  to a square: a terrain character sets floor height, ceiling height and what
+  the room is lined with; any other character is a thing standing there. The
+  plan is raised into unit blocks: x across the plan, z down it, y up, ordinary
+  floor top y = 3. A heading `dir` points along (sin dir, cos dir) in x and z.
+  After editing a plan run `node tools/hex-libris/validate-maps.mjs`: it checks
+  that the exit is reachable, that every sealed door really blocks it, and
+  that nothing is walled off.
+- The Reading Room holds the folded stacks: four corridors out of one room,
+  each joined without a seam to the one opposite (`map.warps`), so the east
+  stairs climb forever. Leaving in the order `map.seq.order` breaks the seal.
+  Both ends of a join must be built identically or the seam shows.
 - Every entity is a flat object of plain values. The three-second rewind
   depends on that: a snapshot is a shallow copy. Do not hang arrays, objects or
   meshes off an entity; models live in `G.views`.
 - Test hooks: `?lvl=0..4` starts on a floor, `&all=1` grants the three items,
   `&god=1` stops damage. `window.hex` exposes the game state and `tick`, so a
   `./shoot -e` script can drive the simulation faster than real time:
-  `tools/hex-libris/bot-traverse.js` walks a floor end to end and
+  `tools/hex-libris/bot-traverse.js` finds a route and walks a floor end to end and
   `bot-mechanics.js` checks combat, rewind, gates, switches and the boss.
   Run both on every floor after touching `game.js` or `world.js`.
 - Serve it with `python3 -m http.server --directory public` or `npm start`.

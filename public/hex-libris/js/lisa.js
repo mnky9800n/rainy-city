@@ -72,7 +72,7 @@ export function makeLisa(scene) {
   const K = { ...J };
   let yaw = Math.PI / 2, phase = 0;
 
-  function update(e, has, dt, t, wind, camQ) {
+  function update(e, has, dt, t, wind, camQ, hide) {
     const sp = Math.hypot(e.vx, e.vz);
     for (const k in K) K[k] = 0;
     if (e.dead) {
@@ -115,7 +115,7 @@ export function makeLisa(scene) {
     armL.rotation.x = J.armL; armR.rotation.x = J.armR; elbL.rotation.x = J.elbL; elbR.rotation.x = J.elbR;
     armL.rotation.z = -J.spread; armR.rotation.z = J.spread;
 
-    const shroud = e.cloakT > 0, blink = e.inv > 0 && !shroud && ((t * 22) | 0) % 2 === 0;
+    const shroud = e.cloakT > 0, blink = hide || (e.inv > 0 && !shroud && ((t * 22) | 0) % 2 === 0);
     const tint = shroud ? 0.14 + 0.06 * Math.sin(t * 30) : 1;
     mat.uniforms.uTint.value.setRGB(tint, tint * (shroud ? 0.8 : 1), shroud ? tint * 2.2 : 1);
     matD.uniforms.uTint.value.copy(mat.uniforms.uTint.value);
@@ -130,5 +130,6 @@ export function makeLisa(scene) {
     if (has.cloak) cloak.update(dt, wind);
   }
 
-  return { root, update, reset() { skirt.reset(); hair.reset(); cloak.reset(); yaw = Math.PI / 2; } };
+  return { root, update, reset() { skirt.reset(); hair.reset(); cloak.reset(); yaw = Math.PI / 2; },
+    shift(dx, dy, dz) { skirt.shift(dx, dy, dz); hair.shift(dx, dy, dz); cloak.shift(dx, dy, dz); } };
 }
