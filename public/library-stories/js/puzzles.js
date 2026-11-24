@@ -3,6 +3,7 @@
 // renders from the library-stories walkthrough, with the cult's red laid over
 // them until the puzzle comes right.
 
+import { tr, getLang } from "./i18n.js";
 import { sfx } from "./audio.js";
 
 const W = 384, H = 216;
@@ -132,10 +133,10 @@ export const PUZZLES = {
       });
       g.fillStyle = "#16161a"; g.beginPath(); g.arc(cx, cy, 12, 0, 7); g.fill();
       g.fillStyle = GOLD; g.fillRect(cx - 1, cy - 92, 3, 8);
-      g.font = "8px ChicagoFLF, monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = getLang() === "ru" ? "10px PixelRu, monospace" : "8px ChicagoFLF, monospace"; g.textAlign = "center"; g.textBaseline = "middle";
       sp.forEach((q, i) => {
         g.fillStyle = "#2a2a30"; g.fillRect(q.x, q.y, q.w, q.h);
-        g.fillStyle = INK; g.fillText(q.label, q.x + q.w / 2, q.y + q.h / 2 + 1);
+        g.fillStyle = INK; g.fillText(tr(q.label), q.x + q.w / 2, q.y + q.h / 2 + 1, q.w - 4);
         frame(g, q, i === sel);
       });
     },

@@ -12,6 +12,7 @@ import { LEVELS, TEXT, SPELLS, DECO, buildLevel, decoMats, isSolid, ONEWAY, SPIK
 import { makeLisa, ATK_TIME } from "./lisa.js";
 import { VIEWS, freeView } from "./actors.js";
 import { sfx } from "./audio.js";
+import { tr, fmt } from "./i18n.js";
 
 export const DT = 1 / 60, MAXHP = 8, MAXMANA = 8;
 const GRAV = 60, RUN = 7.6, JUMP = 17, JUMP2 = 15, MAXFALL = 28, DASH = 21, EPS = 1e-4, PI = Math.PI;
@@ -459,7 +460,7 @@ function castTome(L) {
   }
   if (!done) { L.castCd = 0.3; sfx("fizz"); return; }
   L.castCd = 0.5; L.castT = 0.3;
-  if (--L.charges <= 0) { L.spell = ""; G.ui.toast(`${sp.name}: the last page goes blank.`); }
+  if (--L.charges <= 0) { L.spell = ""; G.ui.toast(fmt("{0}: the last page goes blank.", tr(sp.name))); }
 }
 
 // The folded stacks. Where a corridor is joined to its twin, stepping across
@@ -478,7 +479,7 @@ function warp(L) {
     if (next === want) {
       L.seq = ""; G.flags.add(m.seq.flag); G.snaps.length = 0; save(); sfx("unlock");
       G.ui.toast("The stacks let go. A seal breaks in the middle room.");
-    } else if (want.startsWith(next)) { L.seq = next; sfx("check"); G.ui.toast(`The shelves shift. ${next.length} of ${want.length}.`); }
+    } else if (want.startsWith(next)) { L.seq = next; sfx("check"); G.ui.toast(fmt("The shelves shift. {0} of {1}.", next.length, want.length)); }
     else { if (L.seq) { sfx("fizz"); G.ui.toast("The shelves slide back to where they were."); } L.seq = want[0] === w.name ? w.name : ""; }
     return;
   }
@@ -702,7 +703,7 @@ const U = {
   // that would mean dropping a different one, which is hers to decide.
   tome(e, L) {
     if (!overlap(e, L) || L.dead) return;
-    if (L.charges > 0 && L.spell !== e.pid) { G.prompt = "Swap for " + SPELLS[e.pid].name; G.promptE = e; return; }
+    if (L.charges > 0 && L.spell !== e.pid) { G.prompt = fmt("Swap for {0}", tr(SPELLS[e.pid].name)); G.promptE = e; return; }
     if (L.charges >= 9) return;
     takeTome(e, L);
   },
@@ -739,7 +740,7 @@ function takeTome(e, L) {
   const sp = SPELLS[e.pid];
   L.charges = L.spell === e.pid ? Math.min(9, L.charges + sp.n) : sp.n; L.spell = e.pid; kill(e);
   G.fx.burst(e.x, e.y + 0.6, e.z, 14, 5, 0.5, 0.14, sp.col[0], sp.col[1], sp.col[2]); sfx("item");
-  G.ui.toast(`${sp.text} C or K to cast.`);
+  G.ui.toast(fmt("{0} C or K to cast.", tr(sp.text)));
 }
 
 function use(e) {
@@ -750,7 +751,7 @@ function use(e) {
   else if (e.type === "secret") {
     G.flags.add(e.flag); G.snaps.length = 0; save(); sfx("unlock");
     let n = 0; for (const f of G.flags) if (f.startsWith("sec_")) n++;
-    G.ui.toast(`The wall swings in. A hidden room. (${n} found)`);
+    G.ui.toast(fmt("The wall swings in. A hidden room. ({0} found)", n));
   }
 }
 

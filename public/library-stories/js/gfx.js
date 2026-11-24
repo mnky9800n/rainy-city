@@ -3,6 +3,7 @@
 // pixel grid, lighting worked out per vertex, textures mapped without
 // perspective correction, and the colour crushed to 15 bits with a dither.
 
+import { tr } from "./i18n.js";
 import * as THREE from "../vendor/three.module.min.js";
 export { THREE };
 
@@ -92,11 +93,13 @@ function paintAtlas(g) {
   SIGNS.forEach((s, i) => paint(T["sign" + i], (w, h) => {
     px(0, 0, "#000", w, h);
     g.font = "bold 40px Arial, Helvetica, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillStyle = "#fff"; g.fillText(s, w / 2, h / 2 + 2, w - 12);
+    g.fillStyle = "#fff"; g.fillText(tr(s), w / 2, h / 2 + 2, w - 12);
   }));
 }
 
 export let atlasTex, rainTex, atlasCanvas;
+// Paints the made-up cells again. The signs are words, so a change of language needs it.
+export function repaint() { if (atlasCanvas) { paintAtlas(atlasCanvas.getContext("2d")); atlasTex.needsUpdate = true; } }
 
 // Resolves once the photographs are in. If they fail to load the game still
 // runs, on flat grey.

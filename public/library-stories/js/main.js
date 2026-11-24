@@ -6,6 +6,8 @@ import { G, DT, MAXHP, MAXMANA, CLOAK_CD, REW_CD, initGame, newGame, continueGam
 import { audioStart, sfx, setMuted, isMuted, setMood } from "./audio.js";
 import { PUZZLES, openPuzzle, puzzleClick, puzzleKey } from "./puzzles.js";
 import { LEVELS, SPELLS } from "./world.js";
+import { tr, fmt, setLang, savedLang } from "./i18n.js";
+import { repaint } from "./gfx.js";
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage"), pz = $("pz");
@@ -37,7 +39,7 @@ function clearAll() { I.left = I.right = I.up = I.down = I.camL = I.camR = I.jum
 function show(id, on) { $(id).hidden = !on; }
 function setState(s) {
   state = s;
-  show("title", s === "title"); show("story", s === "story"); show("pause", s === "pause"); show("end", s === "end");
+  show("lang", s === "lang"); show("title", s === "title"); show("story", s === "story"); show("pause", s === "pause"); show("end", s === "end");
   show("dialog", s === "dialog"); show("pz", s === "puzzle"); show("pzbar", s === "puzzle");
   show("hud", s === "play" || s === "dialog" || s === "pause");
   show("touch", touch && s === "play");
@@ -48,12 +50,18 @@ function setState(s) {
 function begin(fresh) {
   audioStart();
   const s = loadSave();
-  if (fresh || !s) { storyAt = 0; $("story-p").textContent = STORY[0]; setState("story"); }
+  if (fresh || !s) { storyAt = 0; $("story-p").textContent = tr(STORY[0]); setState("story"); }
   else { continueGame(s); setState("play"); }
 }
 function storyNext() {
-  if (++storyAt < STORY.length) { $("story-p").textContent = STORY[storyAt]; sfx("click"); }
+  if (++storyAt < STORY.length) { $("story-p").textContent = tr(STORY[storyAt]); sfx("click"); }
   else { newGame(); setState("play"); }
+}
+// The language is asked for once, before anything else, and can be changed from the title.
+function chooseLang(l) {
+  setLang(l); repaint();
+  hud.hint = hud.prompt = null; hud.sp = "";
+  toTitle();
 }
 function toTitle() { show("b-cont", !!loadSave()); setState("title"); }
 
@@ -65,7 +73,8 @@ addEventListener("keydown", (ev) => {
   if (state === "play") {
     if (c === "Escape" || c === "KeyP") setState("pause");
     else if (KEY[c]) press(KEY[c]);
-  } else if (state === "title") { if (c === "Enter" || c === "Space") begin(false); else if (c === "KeyN") begin(true); }
+  } else if (state === "lang") { if (c === "Digit1" || c === "KeyE") chooseLang("en"); else if (c === "Digit2" || c === "KeyR") chooseLang("ru"); }
+  else if (state === "title") { if (c === "Enter" || c === "Space") begin(false); else if (c === "KeyN") begin(true); }
   else if (state === "story") { if (c === "Enter" || c === "Space") storyNext(); }
   else if (state === "dialog") { if (c === "Enter" || c === "Space" || c === "KeyF" || c === "Escape" || c === "KeyX") setState("play"); }
   else if (state === "puzzle") puzzleKey(c);
@@ -76,6 +85,7 @@ addEventListener("keyup", (ev) => { if (KEY[ev.code]) release(KEY[ev.code]); });
 addEventListener("blur", () => { clearAll(); if (state === "play") setState("pause"); });
 
 $("b-new").onclick = () => begin(true);
+$("b-en").onclick = () => chooseLang("en"); $("b-ru").onclick = () => chooseLang("ru"); $("b-lang").onclick = () => setState("lang");
 $("b-cont").onclick = () => begin(false);
 $("b-resume").onclick = () => setState("play");
 $("b-quit").onclick = $("b-again").onclick = toTitle;
@@ -119,24 +129,24 @@ document.addEventListener("pointerlockchange", () => { if (document.pointerLockE
 
 // ---------------------------------------------------------------- game hooks
 
-function toast(text) { const t = $("toast"); t.textContent = text; t.classList.remove("go"); void t.offsetWidth; t.classList.add("go"); }
+function toast(text) { const t = $("toast"); t.textContent = tr(text); t.classList.remove("go"); void t.offsetWidth; t.classList.add("go"); }
 
 G.ui = {
-  dialog(text) { $("dialog").firstElementChild.textContent = text; setState("dialog"); },
+  dialog(text) { $("dialog").firstElementChild.textContent = tr(text); setState("dialog"); },
   toast,
   puzzle(id) {
     const p = PUZZLES[id];
-    $("pzbar").querySelector("h2").textContent = p.title;
-    $("pzbar").querySelector("p").textContent = p.intro;
+    $("pzbar").querySelector("h2").textContent = tr(p.title);
+    $("pzbar").querySelector("p").textContent = tr(p.intro);
     setState("puzzle");
     openPuzzle(id, pz, (ok) => { setState("play"); if (ok) { solved(id); toast(p.done); } });
   },
   level(name, i) {
-    const l = $("lvl"); l.textContent = name; l.classList.remove("go"); void l.offsetWidth; l.classList.add("go");
+    const l = $("lvl"); l.textContent = tr(name); l.classList.remove("go"); void l.offsetWidth; l.classList.add("go");
     setMood(i === LEVELS.length - 1 ? 1 : 0);
   },
   ending() {
-    $("end-p").textContent = G.treasure ? `Gilt bookmarks recovered: ${G.treasure}.` : "";
+    $("end-p").textContent = G.treasure ? fmt("Gilt bookmarks recovered: {0}.", G.treasure) : "";
     setTimeout(() => setState("end"), 1200);
   },
 };
@@ -166,11 +176,11 @@ function drawHud() {
     hud.sp = sp;
     const el = $("sp"), d = SPELLS[L.spell];
     el.hidden = !sp;
-    if (sp) { el.textContent = `C  ${d.name}  ${"\u25AE".repeat(L.charges)}`; el.style.color = `rgb(${d.col.map((v) => Math.round(v * 255)).join(",")})`; }
+    if (sp) { el.textContent = `C  ${tr(d.name)}  ${"\u25AE".repeat(L.charges)}`; el.style.color = `rgb(${d.col.map((v) => Math.round(v * 255)).join(",")})`; }
   }
   if (G.treasure !== hud.tr) { hud.tr = G.treasure; $("tr").textContent = G.treasure ? "❖ " + G.treasure : ""; }
-  if (G.hint !== hud.hint) $("hint").textContent = hud.hint = G.hint;
-  const pr = G.prompt ? "F: " + G.prompt : "";
+  if (G.hint !== hud.hint) $("hint").textContent = tr(hud.hint = G.hint);
+  const pr = G.prompt ? "F: " + tr(G.prompt) : "";
   if (pr !== hud.prompt) $("prompt").textContent = hud.prompt = pr;
   const b = G.boss && !G.boss.dead ? Math.ceil(G.boss.hp / 70 * 100) : -1;
   if (b !== hud.boss) { hud.boss = b; $("boss").hidden = b < 0; $("boss").firstElementChild.style.width = Math.max(0, b) + "%"; }
@@ -209,14 +219,15 @@ function boot() {
     initGame();
   } catch (err) {
     console.error(err);
-    $("title").querySelector("p").textContent = "This needs WebGL, and your browser would not start it.";
+    $("title").querySelector("p").textContent = tr("This needs WebGL, and your browser would not start it.");
     $("b-new").hidden = true;
     return;
   }
-  toTitle();
-  // Test hooks: ?lvl=2 starts on that floor, ?all=1 hands over the three items, ?god=1 stops damage.
-  const q = new URLSearchParams(location.search);
+  const q = new URLSearchParams(location.search), lg = q.get("lang") || savedLang();
+  if (lg) chooseLang(lg); else setState("lang");
+  // Test hooks: ?lang=ru sets the language, ?lvl=2 starts on that floor, ?all=1 hands over the three items, ?god=1 stops damage.
   if (q.has("lvl")) {
+    if (!lg) setLang("en");
     if (q.has("all")) { G.has.book = G.has.charm = G.has.cloak = true; for (const k of ["has_book", "has_charm", "has_cloak"]) G.flags.add(k); }
     G.god = q.has("god");
     loadLevel(Math.max(0, Math.min(LEVELS.length - 1, +q.get("lvl"))));

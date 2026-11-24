@@ -87,6 +87,11 @@ you bump `three` in `package.json`, copy the two `three.*.min.js` files again.
   `r`, `s`, `w`) give a few castings of one spell on the cast key; she holds
   one at a time. Hoarfrost sets `frz` on an enemy, and `tick` skips it while
   that runs.
+- English and Russian. `js/i18n.js` holds the Russian table, keyed by the
+  English line; `tr()` and `fmt()` translate where text reaches the screen,
+  and fixed lines in `index.html` carry `data-t`. A new line of text needs a
+  Russian entry there. Russian is set in Tiny5 (`fonts/`), since neither city
+  font has Cyrillic. `?lang=ru` forces it.
 - In a plan, a furniture character wins over a legend entry with the same
   letter, so a place must not reuse `P B b % +` for its own things.
 

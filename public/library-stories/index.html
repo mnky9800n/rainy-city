@@ -10,6 +10,8 @@
 /* A standalone page, like /library-walkthrough: public/ cannot reach
    src/index.css, so the fonts are loaded from /fonts directly. */
 @font-face { font-family: "ChicagoFLF"; src: url("/fonts/ChicagoFLF.woff2") format("woff2"), url("/fonts/ChicagoFLF.woff") format("woff"); font-display: swap; }
+@font-face { font-family: "PixelRu"; src: url("fonts/Tiny5-cyrillic.woff2") format("woff2"); font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "PixelRu"; src: url("fonts/Tiny5-latin.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "ChiKareGo2"; src: url("/fonts/ChiKareGo2.woff2") format("woff2"), url("/fonts/ChiKareGo2.woff") format("woff"); font-display: swap; }
 
 :root { --lisa: #9a7cff; --lisa2: #5a78f0; --magic: #c8f04a; --magic2: #f0d84a; --evil: #e0241a; --ink: #f4e9c8; }
@@ -24,6 +26,11 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 #stage { position: relative; width: 48em; height: 27em; overflow: hidden; background: #000; font-size: 16px; }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
 [hidden] { display: none !important; }
+/* Neither of the city's fonts has Cyrillic, so Russian gets a pixel face that does. */
+#stage.ru, #stage.ru * { font-family: "PixelRu", "Geneva", sans-serif !important; }
+#stage.ru h1 { font-size: 2.3em; }
+#stage.ru .t, #stage.ru .keys, #stage.ru .screen small { font-size: 1.15em; }
+#stage.ru #touch b { font-size: 0.8em; }
 .t { font-size: 1em; line-height: 1.25; text-shadow: 0.125em 0.125em 0 #000; }
 
 #hud { position: absolute; inset: 0; pointer-events: none; }
@@ -100,15 +107,15 @@ a { color: var(--magic); }
       <div id="items"><b id="i-book" title="Magic missile">C</b><b id="i-charm" title="Turn back time">R<u></u></b><b id="i-cloak" title="Cloak of darkness">V<u></u></b></div>
       <div id="sp" class="t" hidden></div></div>
     <div id="tr" class="t"></div>
-    <div id="boss" hidden><i></i><span>MEPHISTOPHELES</span></div>
+    <div id="boss" hidden><i></i><span data-t>MEPHISTOPHELES</span></div>
     <div id="hint" class="t"></div>
     <div id="prompt" class="t"></div>
     <div id="toast" class="t"></div>
     <div id="lvl"></div>
-    <div id="dead" hidden>R: turn it back</div>
+    <div id="dead" data-t hidden>R: turn it back</div>
   </div>
 
-  <div id="pzbar" hidden><span>Esc: step back</span><h2></h2><p></p></div>
+  <div id="pzbar" hidden><span data-t>Esc: step back</span><h2></h2><p></p></div>
   <div id="dialog" hidden><p></p><span>Enter</span></div>
 
   <div id="touch" hidden>
@@ -116,48 +123,52 @@ a { color: var(--magic); }
     <b data-k="left" class="small" style="left:0.8em;bottom:4.7em">&#9664;</b>
     <b data-k="right" class="small" style="left:9.6em;bottom:4.7em">&#9654;</b>
     <b data-k="down" class="small" style="left:5.2em;bottom:0.6em">&#9660;</b>
-    <b data-k="jump" style="right:1em;bottom:1.5em">JUMP</b>
-    <b data-k="atk" style="right:7.2em;bottom:1.5em">HIT</b>
-    <b data-k="dash" class="small" style="right:1em;bottom:7.6em">DASH</b>
-    <b data-k="cast" class="small" style="right:5.6em;bottom:7.6em">CAST</b>
-    <b data-k="use" class="small" style="right:10.2em;bottom:7.6em">USE</b>
-    <b data-k="cloak" class="small" style="right:1em;bottom:12.2em">CLOAK</b>
-    <b data-k="rew" class="small" style="right:5.6em;bottom:12.2em">BACK</b>
+    <b data-k="jump" style="right:1em;bottom:1.5em" data-t>JUMP</b>
+    <b data-k="atk" style="right:7.2em;bottom:1.5em" data-t>HIT</b>
+    <b data-k="dash" class="small" style="right:1em;bottom:7.6em" data-t>DASH</b>
+    <b data-k="cast" class="small" style="right:5.6em;bottom:7.6em" data-t>CAST</b>
+    <b data-k="use" class="small" style="right:10.2em;bottom:7.6em" data-t>USE</b>
+    <b data-k="cloak" class="small" style="right:1em;bottom:12.2em" data-t>CLOAK</b>
+    <b data-k="rew" class="small" style="right:5.6em;bottom:12.2em" data-t>BACK</b>
   </div>
 
-  <div id="title" class="screen">
-    <h1>RAINY CITY LIBRARY STORIES</h1>
-    <div class="sub">After Hours</div>
-    <div><button id="b-cont" hidden>Continue</button><button id="b-new">New game</button></div>
+  <div id="lang" class="screen" hidden>
+    <div><button id="b-en">English</button><button id="b-ru" style="font-family: 'PixelRu', sans-serif">Русский</button></div>
+  </div>
+
+  <div id="title" class="screen" hidden>
+    <h1 data-t>RAINY CITY LIBRARY STORIES</h1>
+    <div class="sub" data-t>After Hours</div>
+    <div><button id="b-cont" data-t hidden>Continue</button><button id="b-new" data-t>New game</button><button id="b-lang" data-t>Language</button></div>
     <p></p>
-    <small class="rot">Turn your phone on its side.<br></small>
-    <small>Enter to start &middot; M mutes the sound<br><a href="/">&larr; back to Rainy City</a></small>
+    <small class="rot" data-t>Turn your phone on its side.</small>
+    <small><span data-t>Enter to start · M mutes the sound</span><br><a href="/" data-t>← back to Rainy City</a></small>
   </div>
 
   <div id="story" class="screen" hidden><p id="story-p"></p><small>Enter</small></div>
 
   <div id="pause" class="screen" hidden>
-    <div class="sub">PAUSED</div>
+    <div class="sub" data-t>PAUSED</div>
     <div class="keys">
-      <b>Arrows / WASD</b><span>run</span>
-      <b>Mouse / Q E</b><span>look around (click the picture first)</span>
-      <b>Space / Z</b><span>jump, and again in the air. Jump at a ledge to catch it; jump again to climb up, pull back to let go</span>
-      <b>X / J</b><span>swing the book (three in a row hits harder)</span>
-      <b>Shift / L</b><span>dash, and nothing can hit you while you do</span>
-      <b>C / K</b><span>cast: the spell book in your hand, or the magic missile</span>
-      <b>R / U</b><span>turn back three seconds, once you have the charm</span>
-      <b>V / I</b><span>the cloak of darkness, once you have it</span>
-      <b>F / Enter</b><span>read, examine, go through a door, push a wall</span>
+      <b data-t>Arrows / WASD</b><span data-t>run</span>
+      <b data-t>Mouse / Q E</b><span data-t>look around (click the picture first)</span>
+      <b data-t>Space / Z</b><span data-t>jump, and again in the air. Jump at a ledge to catch it; jump again to climb up, pull back to let go</span>
+      <b data-t>X / J</b><span data-t>swing the book (three in a row hits harder)</span>
+      <b data-t>Shift / L</b><span data-t>dash, and nothing can hit you while you do</span>
+      <b data-t>C / K</b><span data-t>cast: the spell book in your hand, or the magic missile</span>
+      <b data-t>R / U</b><span data-t>turn back three seconds, once you have the charm</span>
+      <b data-t>V / I</b><span data-t>the cloak of darkness, once you have it</span>
+      <b data-t>F / Enter</b><span data-t>read, examine, go through a door, push a wall</span>
     </div>
-    <div><button id="b-resume">Back to it</button><button id="b-quit">Title screen</button></div>
+    <div><button id="b-resume" data-t>Back to it</button><button id="b-quit" data-t>Title screen</button></div>
   </div>
 
   <div id="end" class="screen" hidden>
-    <div class="sub">THE HEX LIFTS</div>
-    <p>Mephistopheles comes apart in the rain, and the wind takes what is left of him out over the harbour.</p>
-    <p>Downstairs the doors unseal one after another. The charm, the book and the cloak go back in the vault, and Lisa writes one line in the Record of the Rain.</p>
+    <div class="sub" data-t>THE HEX LIFTS</div>
+    <p data-t>Mephistopheles comes apart in the rain, and the wind takes what is left of him out over the harbour.</p>
+    <p data-t>Downstairs the doors unseal one after another. The charm, the book and the cloak go back in the vault, and Lisa writes one line in the Record of the Rain.</p>
     <p id="end-p"></p>
-    <div><button id="b-again">Title screen</button></div>
+    <div><button id="b-again" data-t>Title screen</button></div>
   </div>
 </div>
 <script type="module" src="js/main.js"></script>
