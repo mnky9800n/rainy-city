@@ -16,7 +16,7 @@ they have to match the buildingTypes entry.
     ./make-glow-map public/textures/buildings/library.png \
         public/textures/buildings/library_glow.png 256 180
 
-See CLAUDE.md, "Adding a landmark building".
+See AGENTS.md, "Adding a landmark building".
 """
 import sys, zlib, struct
 
@@ -148,12 +148,14 @@ def main():
             if len(comp) >= MIN_AREA:
                 for i in comp: kept[i] = 1
     dropped = sum(dense) - sum(kept)
-    print(f"  lit pixels: {sum(dense)} kept, {dropped} dropped as islands")
     dense = kept
+    print(f"  lit pixels: {sum(dense)} kept, {dropped} dropped as islands")
 
     # Reproduce the slicer's transform so the glow lands on the building.
     cols = [x for x in range(w) if any(px[(y*w+x)*4+3] > ALPHA_T for y in range(h))]
     rows = [y for y in range(h) if any(px[(y*w+x)*4+3] > ALPHA_T for x in range(w))]
+    if not cols or not rows:
+        sys.exit("error: image has no opaque pixels above alpha threshold")
     x0, x1, y0, y1 = cols[0], cols[-1], rows[0], rows[-1]
     cw, ch = x1 - x0 + 1, y1 - y0 + 1
     scale = min(target_w / cw, target_h / ch)

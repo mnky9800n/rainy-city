@@ -16,7 +16,7 @@
 # The subject is all you pass; the style and composition boilerplate is appended
 # for you. Output lands in the repo root as YYYYMMDD-HHMMSS-out.png (gitignored).
 #
-# See CLAUDE.md, "Adding a landmark building", for what to do with the result.
+# See AGENTS.md, "Adding a landmark building", for what to do with the result.
 set -euo pipefail
 
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
