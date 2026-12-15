@@ -11,7 +11,7 @@ permissions:
   id-token: write
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
 
     steps:
@@ -27,13 +27,18 @@ jobs:
       run: npm ci
 
     - name: Build project
-      run: npm run build  # adjust based on build command
-    
+      run: npm run build
+
     - name: Upload GitHub Pages artifact
       uses: actions/upload-pages-artifact@v3
       with:
-        # Path of the directory containing the static assets.
         path: ./build
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
     - name: Deploy GitHub Pages site
+      id: deployment
       uses: actions/deploy-pages@v4
