@@ -11,7 +11,20 @@ const RU = {
   "RAINY CITY LIBRARY STORIES": "ИСТОРИИ БИБЛИОТЕКИ ДОЖДЛИВОГО ГОРОДА",
   "After Hours": "После закрытия",
   "Rainy City Library Stories: After Hours": "Истории библиотеки Дождливого города: После закрытия",
-  "Continue": "Продолжить", "New game": "Новая игра",
+  "Continue": "Продолжить", "New game": "Новая игра", "Saves": "Сохранения", "Quick Save": "Сохранить", "Save / Load": "Сохранения",
+  "SAVED GAMES": "СОХРАНЁННЫЕ ИГРЫ", "Autosave": "Автосохранение", "Slot {0}": "Слот {0}", "Empty": "Пусто",
+  "Save": "Сохранить", "Load": "Загрузить", "Delete": "Удалить", "Back": "Назад",
+  "Export file": "Экспорт файла", "Import file": "Импорт файла", "Copy code": "Копировать код", "Paste code": "Вставить код", "Load code": "Загрузить код",
+  "Saved.": "Сохранено.", "Save loaded.": "Сохранение загружено.", "Save imported.": "Сохранение импортировано.",
+  "Slot cleared.": "Слот очищен.", "Progress saved.": "Прогресс сохранён.", "Save at lamp": "Сохранить у лампы",
+  "Reading lamp lit. Progress saved.": "Настольная лампа зажжена. Прогресс сохранён.",
+  "No save to export yet.": "Пока нет сохранения для экспорта.", "Save file downloaded.": "Файл сохранения скачан.",
+  "Save code copied to clipboard.": "Код сохранения скопирован.", "Copy the code below.": "Скопируйте код ниже.",
+  "Paste a save code and click Load code.": "Вставьте код и нажмите «Загрузить код».",
+  "Cannot save right now.": "Сейчас нельзя сохранить.", "Invalid save data.": "Некорректное сохранение.",
+  "Browser storage is unavailable.": "Хранилище браузера недоступно.", "Empty save code.": "Пустой код сохранения.",
+  "Unrecognized save format.": "Неизвестный формат сохранения.", "Could not read that save code.": "Не удалось прочитать код сохранения.",
+  "No file selected.": "Файл не выбран.", "Could not read that file.": "Не удалось прочитать файл.",
   "Turn your phone on its side.": "Поверните телефон набок.",
   "Enter to start · M mutes the sound": "Enter: начать · M: выключить звук",
   "← back to Rainy City": "← назад в Дождливый город",
@@ -58,6 +71,8 @@ const RU = {
   "Push": "Толкнуть", "Swap for {0}": "Сменить на «{0}»",
 
   // hints
+  "WASD or arrows to run. Space to jump. Click picture for mouse look. X/J swings the book.":
+    "WASD или стрелки: бег. Пробел: прыжок. Щёлкните по картинке для обзора мышью. X/J: удар книгой.",
   "WASD or the arrows to run. Space to jump. Click the picture and move the mouse to look around.":
     "WASD или стрелки: бег. Пробел: прыжок. Щёлкните по картинке и двигайте мышь, чтобы осмотреться.",
   "C or K: magic missile. It bends toward whatever is in front of you.": "C или K: волшебная стрела. Она сама сворачивает к тому, кто перед вами.",
@@ -79,7 +94,9 @@ const RU = {
   // spells
   "Purple Ray": "Пурпурный луч", "Chain Lightning": "Цепная молния", "Hoarfrost": "Иней",
   "A purple ray. It goes through everything in a line.": "Пурпурный луч. Проходит сквозь всех на одной линии.",
+  "Chain lightning. It arcs through up to four of them.": "Цепная молния. Бьёт дугой сразу по четверым.",
   "Chain lightning. It finds up to four of them at once.": "Цепная молния. Бьёт сразу по четверым.",
+  "Hoarfrost. Everything near you freezes solid and shatters on impact.": "Иней. Все рядом замерзают и разбиваются от удара.",
   "Hoarfrost. Everything near you stops where it stands.": "Иней. Все, кто рядом, замирают на месте.",
 
   // notes and the three things

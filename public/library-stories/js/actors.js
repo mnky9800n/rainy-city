@@ -3,7 +3,7 @@
 // are front-view photographs projected onto low-poly tubes; the entity's plain
 // fields (state s, timer t, facing) drive the pose.
 
-import { THREE, T, Geo, mesh, makeMat, GLOW, LIT, part } from "./gfx.js";
+import { THREE, T, Geo, mesh, makeMat, GLOW, LIT, SHADOW, part } from "./gfx.js";
 import { SPELLS } from "./world.js";
 
 const RED = [0.5, 0.05, 0.07], DARK = [0.2, 0.02, 0.04], YEL = [1, 0.88, 0.2];
@@ -31,9 +31,48 @@ const glowCard = (key, w, h, cell, col) => { const m = new THREE.Mesh(shared(key
 
 function enemy(build) {
   return (e) => {
-    const m = makeMat(), o = new THREE.Group();
-    const upd = build(e, m, o);
-    return { obj: o, update: upd, dispose() { m.dispose(); } };
+    const m = makeMat(), o = new THREE.Group(), rig = new THREE.Group(), extra = [];
+    const own = (mat) => { extra.push(mat); return mat; };
+    o.add(rig);
+    const sh = new THREE.Mesh(shared("eshadow", (g) => g.quad([-0.6, 0, 0.6], [0.6, 0, 0.6], [0.6, 0, -0.6], [-0.6, 0, -0.6], T.glow, [0.68, 0.68, 0.68], 1)), SHADOW);
+    o.add(sh);
+    const upd = build(e, m, rig, own);
+    return {
+      obj: o,
+      update(e, t, dt, G) {
+        o.position.set(e.x, e.y, e.z);
+        const gy = G && G.groundBelow ? G.groundBelow(e.x, e.y, e.z) : e.y;
+        const h = Math.max(0, e.y - gy);
+        if (e.dead) {
+          // Rewind-safe death collapse driven solely by flat field e.dieT
+          const d = Math.min(1, (e.dieT || 0) / 0.52);
+          rig.position.set(0, -d * 0.14, 0);
+          rig.rotation.x = -d * 1.45;
+          const k = 1 - d * 0.7;
+          m.uniforms.uTint.value.setScalar(k);
+          m.uniforms.uAdd.value.setScalar(0);
+          for (const x of extra) { x.uniforms.uTint.value.setScalar(k); x.uniforms.uAdd.value.setScalar(0); }
+          sh.visible = d < 0.9;
+          const s = Math.max(0.15, e.w * (1 - d * 0.8));
+          sh.position.set(0, gy - e.y + 0.03, 0); sh.scale.set(s, 1, s);
+          return;
+        }
+        rig.position.set(0, 0, 0);
+        rig.rotation.x = 0;
+        upd(e, t, dt, G);
+        if (e.frz > 0) {
+          m.uniforms.uTint.value.setRGB(0.55, 1.0, 1.15);
+          m.uniforms.uAdd.value.setRGB(Math.max(m.uniforms.uAdd.value.r, 0.08), Math.max(m.uniforms.uAdd.value.g, 0.25), Math.max(m.uniforms.uAdd.value.b, 0.3));
+        } else m.uniforms.uTint.value.setRGB(1, 1, 1);
+        for (const x of extra) x.uniforms.uTint.value.copy(m.uniforms.uTint.value);
+        sh.visible = h < 12;
+        if (sh.visible) {
+          const s = Math.max(0.35, e.w * 0.95 * Math.max(0.35, 1 - h * 0.06));
+          sh.position.set(0, gy - e.y + 0.03, 0); sh.scale.set(s, 1, s);
+        }
+      },
+      dispose() { m.dispose(); for (const x of extra) x.dispose(); },
+    };
   };
 }
 
@@ -67,11 +106,12 @@ export const VIEWS = {
       g.box(-0.015, -1.0, -0.01, 0.015, -0.5, 0.05, { col: [0.85, 0.85, 0.9], emi: 0.5, taper: 1 });
     }, o, 0.27, 1.34, 0.06);
     return (e, t, dt) => {
-      o.position.set(e.x, e.y + (e.s === 0 ? Math.abs(Math.sin(t * 6 + e.id)) * 0.04 : 0), e.z);
+      o.position.set(0, e.s === 0 ? Math.abs(Math.sin(t * 6 + e.id)) * 0.04 : 0, 0);
       turn(o, e, dt);
       arm.rotation.x = e.s === 1 ? -2.7 + Math.sin(t * 50) * 0.08 : e.s === 2 ? -1.5 : -0.3 + Math.sin(t * 6 + e.id) * 0.2;
+      o.scale.y = e.s === 1 ? 0.9 : 1;
       o.rotation.x = e.s === 9 ? -0.3 : 0;
-      flashOf(m, e);
+      warnGlow(m, e, e.s === 1);
     };
   }),
 
@@ -87,16 +127,16 @@ export const VIEWS = {
     const arms = [-1, 1].map((s) => mesh(m, (g) => g.tube({ y0: -0.6, y1: 0, r0: [0.1, 0.1], r1: [0.07, 0.07], cell: AP.sleeve, col: [0.5, 0.42, 0.46], cap: "t" }), o, s * 0.25, 1.36, 0.05));
     const orb = glowCard("orb", 1, 1, T.glow, [1, 0.2, 0.1]); orb.position.set(0, 1.5, 0.6); o.add(orb);
     return (e, t, dt) => {
-      o.position.set(e.x, e.y + Math.sin(t * 2 + e.id) * 0.12, e.z);
+      o.position.set(0, Math.sin(t * 2 + e.id) * 0.12, 0);
       turn(o, e, dt);
       const ch = e.s === 1 ? 1 - e.t / 0.6 : 0;
       arms[0].rotation.x = arms[1].rotation.x = -0.2 - ch * 1.6;
       orb.visible = ch > 0; orb.scale.setScalar(0.3 + ch);
-      flashOf(m, e);
+      warnGlow(m, e, e.s === 1);
     };
   }),
 
-  imp: enemy((e, m, o) => {
+  imp: enemy((e, m, o, own) => {
     mesh(m, (g) => {
       g.tube({ y0: 0.1, y1: 0.4, r0: [0.08, 0.07], r1: [0.12, 0.09], cell: IP.body, back: T.demon, cap: "b" });
       g.tube({ n: 8, y0: 0.38, y1: 0.56, r0: [0.1, 0.1], r1: [0.17, 0.15], cell: IP.face, back: T.demon, v1: 0.55 });
@@ -108,11 +148,11 @@ export const VIEWS = {
         g.tube({ n: 4, y0: 0.08, y1: 0.36, r0: [0.022, 0.022], r1: [0.035, 0.035], c0: [s * 0.24, 0.08], c1: [s * 0.12, 0], cell: T.demon });
       }
     }, o);
-    const md = makeMat({ double: true });
+    const md = own(makeMat({ double: true }));
     const wings = [-1, 1].map((s) => mesh(md, (g) => g.quad([0, 0, 0], [s * 0.75, 0.25, 0], [s * 0.8, 0.7, 0], [0, 0.35, 0], T.wing, [0.75, 0.6, 0.6]), o, s * 0.1, 0.18, -0.1));
     return (e, t, dt) => {
       const shake = e.s === 1 ? Math.sin(t * 60) * 0.06 : 0;
-      o.position.set(e.x + shake, e.y, e.z);
+      o.position.set(shake, 0, 0);
       turn(o, e, dt);
       const f = Math.sin(t * (e.s === 2 ? 30 : 16) + e.id) * 0.7;
       wings[0].rotation.y = f; wings[1].rotation.y = -f;
@@ -138,7 +178,7 @@ export const VIEWS = {
       return segs;
     });
     return (e, t, dt) => {
-      o.position.set(e.x, e.y, e.z);
+      o.position.set(0, 0, 0);
       turn(o, e, dt);
       tents.forEach((segs, k) => {
         const lash = k === 1 && e.s === 2, warn = e.s === 1;
@@ -166,9 +206,9 @@ export const VIEWS = {
     const legs = [-1, 1].map((s) => mesh(m, (g) => g.tube({ y0: -0.95, y1: 0, r0: [0.2, 0.22], r1: [0.24, 0.24], cell: s < 0 ? BP.legL : BP.legR, back: T.demon, backCol: [0.5, 0.5, 0.5] }), b, s * 0.26, 0.95, 0));
     const arms = [-1, 1].map((s) => mesh(m, (g) => g.tube({ y0: -1.5, y1: 0, r0: [0.2, 0.2], r1: [0.22, 0.22], cell: s < 0 ? BP.armL : BP.armR, back: T.demon, cap: "tb" }), b, s * 0.8, 1.95, 0));
     return (e, t, dt) => {
-      o.position.set(e.x, e.y, e.z);
+      o.position.set(0, 0, 0);
       turn(o, e, dt);
-      const walk = e.s === 0 && Math.abs(e.vx) > 0.1 ? Math.sin(t * 7) : 0;
+      const walk = e.s === 0 && Math.hypot(e.vx, e.vz) > 0.1 ? Math.sin(t * 7) : 0;
       legs[0].rotation.x = walk * 0.6; legs[1].rotation.x = -walk * 0.6;
       const a = e.s === 4 ? -2.7 : e.s === 5 ? -1.2 : e.s === 2 ? -2.9 : e.s === 1 ? 0.6 : 0;
       arms[0].rotation.x = a - walk * 0.4; arms[1].rotation.x = a + walk * 0.4;
@@ -178,8 +218,8 @@ export const VIEWS = {
   }),
 
   // Mephistopheles: a gaunt figure in a long coat, with the face underneath showing.
-  boss: enemy((e, m, o) => {
-    const md = makeMat({ double: true });
+  boss: enemy((e, m, o, own) => {
+    const md = own(makeMat({ double: true }));
     mesh(m, (g) => {
       g.tube({ n: 8, y0: 0, y1: 2.3, r0: [0.6, 0.4], r1: [0.5, 0.28], cell: MP.coat, back: T.cloth, backCol: SOOT, cap: "tb" });
       g.tube({ n: 8, y0: 2.25, y1: 2.6, r0: [0.2, 0.22], r1: [0.36, 0.34], cell: T.mephFace, back: T.demon, v1: 0.4 });
@@ -201,7 +241,7 @@ export const VIEWS = {
     });
     return (e, t, dt) => {
       const die = e.s === 8;
-      o.position.set(e.x + (die ? Math.sin(t * 70) * 0.15 : 0), e.y + Math.sin(t * 1.8) * 0.2, e.z);
+      o.position.set(die ? Math.sin(t * 70) * 0.15 : 0, Math.sin(t * 1.8) * 0.2, 0);
       turn(o, e, dt);
       const f = Math.sin(t * (e.s === 4 ? 14 : 4)) * 0.35;
       wings[0].rotation.y = 0.3 + f; wings[1].rotation.y = -0.3 - f;

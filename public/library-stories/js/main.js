@@ -1,13 +1,12 @@
-// Start-up, input and the screens around the game: title, story, pause,
-// dialogs, the puzzle view and the HUD.
+// Start-up, input, save/load screens, dialogs, puzzle view, and HUD.
 
-import { RW, RH, initTextures, initMaterials, makeRenderer } from "./gfx.js";
-import { G, DT, MAXHP, MAXMANA, CLOAK_CD, REW_CD, initGame, newGame, continueGame, loadSave, loadLevel, tick, frame, solved, canRewind } from "./game.js";
+import { RW, RH, initTextures, initMaterials, makeRenderer, repaint } from "./gfx.js";
+import { G, DT, MAXHP, MAXMANA, CLOAK_CD, REW_CD, initGame, newGame, continueGame, loadSave, loadLevel, tick, frame, solved, canRewind, saveToSlot, applySaveState, captureSaveState, canManualSave } from "./game.js";
+import { listSlots, deleteSlot, writeSlot, encodeSaveCode, decodeSaveCode, exportJsonFile, importJsonFile, formatPlayTime } from "./save.js";
 import { audioStart, sfx, setMuted, isMuted, setMood } from "./audio.js";
 import { PUZZLES, openPuzzle, puzzleClick, puzzleKey } from "./puzzles.js";
 import { LEVELS, SPELLS } from "./world.js";
 import { tr, fmt, setLang, savedLang } from "./i18n.js";
-import { repaint } from "./gfx.js";
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage"), pz = $("pz");
@@ -18,7 +17,9 @@ const STORY = [
   "Her puzzles are still where she hid them, but something has been at them, and her white Monsters are locked up behind them.\n\nShe has a library book and good shoes. That will have to do.",
 ];
 
-let state = "title", storyAt = 0, renderer = null, acc = 0, last = 0;
+const LEVEL_NAMES = ["The Main Library", "The Burnt Wing", "The Drowned Wing", "The Overgrown Archive", "The Roof"];
+
+let state = "title", prevSaveReturn = "title", storyAt = 0, renderer = null, acc = 0, last = 0;
 
 // ---------------------------------------------------------------- input
 
@@ -29,7 +30,6 @@ const KEY = {
   KeyF: "use", Enter: "use", KeyQ: "camL", KeyE: "camR",
 };
 const HELD = { left: 1, right: 1, up: 1, down: 1, jump: 1, camL: 1, camR: 1 };
-// mx and mz are the stick the game reads: right and forward, as the camera sees them.
 const I = { left: false, right: false, up: false, down: false, camL: false, camR: false, mx: 0, mz: 0, jump: false, jumpP: false, atkP: false, castP: false, dashP: false, cloakP: false, rewP: false, useP: false };
 function press(k) { if (HELD[k]) I[k] = true; if (k + "P" in I) I[k + "P"] = true; }
 function release(k) { if (HELD[k]) I[k] = false; }
@@ -39,7 +39,8 @@ function clearAll() { I.left = I.right = I.up = I.down = I.camL = I.camR = I.jum
 function show(id, on) { $(id).hidden = !on; }
 function setState(s) {
   state = s;
-  show("lang", s === "lang"); show("title", s === "title"); show("story", s === "story"); show("pause", s === "pause"); show("end", s === "end");
+  show("lang", s === "lang"); show("title", s === "title"); show("story", s === "story");
+  show("pause", s === "pause"); show("saves", s === "saves"); show("end", s === "end");
   show("dialog", s === "dialog"); show("pz", s === "puzzle"); show("pzbar", s === "puzzle");
   show("hud", s === "play" || s === "dialog" || s === "pause");
   show("touch", touch && s === "play");
@@ -57,7 +58,6 @@ function storyNext() {
   if (++storyAt < STORY.length) { $("story-p").textContent = tr(STORY[storyAt]); sfx("click"); }
   else { newGame(); setState("play"); }
 }
-// The language is asked for once, before anything else, and can be changed from the title.
 function chooseLang(l) {
   setLang(l); repaint();
   hud.hint = hud.prompt = null; hud.sp = "";
@@ -65,8 +65,137 @@ function chooseLang(l) {
 }
 function toTitle() { show("b-cont", !!loadSave()); setState("title"); }
 
+// ---------------------------------------------------------------- saves UI
+
+function slotLabel(slot) {
+  return slot === "auto" ? tr("Autosave") : fmt("Slot {0}", slot);
+}
+
+function saveMsg(text) { $("save-msg").textContent = tr(text); }
+
+function openSaves(from) {
+  prevSaveReturn = from;
+  $("save-code-box").hidden = true;
+  $("save-msg").textContent = "";
+  renderSlots();
+  setState("saves");
+}
+
+function renderSlots() {
+  const wrap = $("save-slots");
+  wrap.textContent = "";
+  const inGame = prevSaveReturn === "pause" && canManualSave();
+  for (const { slot, data } of listSlots()) {
+    const row = document.createElement("div"); row.className = "slot";
+    const info = document.createElement("div"); info.className = "info";
+    const nm = document.createElement("span"); nm.className = "sname"; nm.textContent = slotLabel(slot);
+    const meta = document.createElement("span"); meta.className = "smeta";
+    if (data) {
+      const place = tr(LEVEL_NAMES[data.level] || LEVEL_NAMES[0]);
+      const t = formatPlayTime(data.stats && data.stats.playSec);
+      const items = [data.has.book && "B", data.has.charm && "C", data.has.cloak && "K"].filter(Boolean).length;
+      meta.textContent = `${place} · ${t} · ❖${data.treasure || 0} · ${items}/3`;
+    } else {
+      meta.textContent = tr("Empty");
+    }
+    info.append(nm, meta);
+    const acts = document.createElement("div"); acts.className = "sacts";
+    if (inGame) {
+      const bs = document.createElement("button"); bs.textContent = tr("Save");
+      bs.onclick = () => {
+        const res = saveToSlot(slot);
+        saveMsg(res.ok ? "Saved." : res.error);
+        renderSlots();
+      };
+      acts.append(bs);
+    }
+    if (data) {
+      const bl = document.createElement("button"); bl.textContent = tr("Load");
+      bl.onclick = () => {
+        audioStart();
+        applySaveState(data);
+        setState("play");
+        toast("Save loaded.");
+      };
+      const bd = document.createElement("button"); bd.textContent = "×";
+      bd.title = tr("Delete");
+      bd.onclick = () => { deleteSlot(slot); saveMsg("Slot cleared."); renderSlots(); };
+      acts.append(bl, bd);
+    }
+    row.append(info, acts);
+    wrap.append(row);
+  }
+}
+
+function activeSaveData() {
+  if (prevSaveReturn === "pause" && canManualSave()) return captureSaveState();
+  return loadSave();
+}
+
+$("b-saves-title").onclick = () => openSaves("title");
+$("b-saves-pause").onclick = () => openSaves("pause");
+$("b-saves-back").onclick = () => { if (prevSaveReturn === "title") toTitle(); else setState("pause"); };
+$("b-qsave").onclick = () => {
+  const res = saveToSlot("auto");
+  setState("play");
+  toast(res.ok ? "Progress saved." : res.error);
+};
+$("b-exp-json").onclick = () => {
+  const d = activeSaveData();
+  if (!d) { saveMsg("No save to export yet."); return; }
+  exportJsonFile(d);
+  saveMsg("Save file downloaded.");
+};
+$("b-imp-json").onclick = () => { $("save-file-in").value = ""; $("save-file-in").click(); };
+$("save-file-in").onchange = async (ev) => {
+  const res = await importJsonFile(ev.target.files && ev.target.files[0]);
+  if (!res.ok) { saveMsg(res.error); return; }
+  writeSlot("auto", res.data);
+  audioStart();
+  applySaveState(res.data);
+  setState("play");
+  toast("Save imported.");
+};
+$("b-exp-code").onclick = async () => {
+  const d = activeSaveData();
+  if (!d) { saveMsg("No save to export yet."); return; }
+  const code = encodeSaveCode(d);
+  $("save-code-in").value = code;
+  $("save-code-box").hidden = false;
+  $("save-code-in").select();
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(code);
+      saveMsg("Save code copied to clipboard.");
+      return;
+    }
+  } catch (e) { /* fallback to visible selected input */ }
+  saveMsg("Copy the code below.");
+};
+$("b-imp-code").onclick = () => {
+  $("save-code-in").value = "";
+  $("save-code-box").hidden = false;
+  $("save-code-in").focus();
+  saveMsg("Paste a save code and click Load code.");
+};
+$("b-code-apply").onclick = () => {
+  const res = decodeSaveCode($("save-code-in").value);
+  if (!res.ok) { saveMsg(res.error); return; }
+  writeSlot("auto", res.data);
+  audioStart();
+  applySaveState(res.data);
+  setState("play");
+  toast("Save imported.");
+};
+
+// ---------------------------------------------------------------- key & pointer handlers
+
 addEventListener("keydown", (ev) => {
   const c = ev.code;
+  if (ev.target && ev.target.tagName === "INPUT") {
+    if (c === "Escape") $("b-saves-back").click();
+    return;
+  }
   if (c === "Space" || c.startsWith("Arrow")) ev.preventDefault();
   if (ev.repeat) return;
   if (c === "KeyM") { setMuted(!isMuted()); return; }
@@ -79,6 +208,7 @@ addEventListener("keydown", (ev) => {
   else if (state === "dialog") { if (c === "Enter" || c === "Space" || c === "KeyF" || c === "Escape" || c === "KeyX") setState("play"); }
   else if (state === "puzzle") puzzleKey(c);
   else if (state === "pause") { if (c === "Escape" || c === "KeyP" || c === "Enter") setState("play"); }
+  else if (state === "saves") { if (c === "Escape") $("b-saves-back").click(); }
   else if (state === "end") { if (c === "Enter") toTitle(); }
 });
 addEventListener("keyup", (ev) => { if (KEY[ev.code]) release(KEY[ev.code]); });
@@ -103,15 +233,13 @@ for (const b of document.querySelectorAll("#touch b")) {
   for (const up of ["pointerup", "pointercancel"]) b.addEventListener(up, () => release(k));
 }
 
+// Fill the viewport cleanly at 16:9 while keeping crisp pixelated scaling.
 function fit() {
   const s = Math.min(innerWidth / RW, innerHeight / RH);
-  stage.style.fontSize = (s >= 2 ? Math.floor(s) : s) * 8 + "px";
+  stage.style.fontSize = s * 8 + "px";
 }
 addEventListener("resize", fit);
 
-// Looking around. With a mouse, clicking the picture captures the pointer and
-// moving it aims the camera, as in any modern third-person game; Escape lets
-// go and pauses. With a finger, dragging across the picture does the same.
 const aim = (dx, dy) => { G.cyaw -= dx * 0.0026; G.cpitch += dy * 0.002; G.camHold = 1.2; };
 let dragId = -1, dragX = 0, dragY = 0;
 stage.addEventListener("pointerdown", (ev) => {
@@ -182,7 +310,7 @@ function drawHud() {
   if (G.hint !== hud.hint) $("hint").textContent = tr(hud.hint = G.hint);
   const pr = G.prompt ? "F: " + tr(G.prompt) : "";
   if (pr !== hud.prompt) $("prompt").textContent = hud.prompt = pr;
-  const b = G.boss && !G.boss.dead ? Math.ceil(G.boss.hp / 70 * 100) : -1;
+  const b = G.boss && !G.boss.dead ? Math.ceil(G.boss.hp / 75 * 100) : -1;
   if (b !== hud.boss) { hud.boss = b; $("boss").hidden = b < 0; $("boss").firstElementChild.style.width = Math.max(0, b) + "%"; }
   const rew = !!G.rew;
   if (rew !== hud.rew) { hud.rew = rew; $("rew").className = rew ? "on" : ""; }
@@ -221,19 +349,25 @@ function boot() {
     console.error(err);
     $("title").querySelector("p").textContent = tr("This needs WebGL, and your browser would not start it.");
     $("b-new").hidden = true;
+    $("b-cont").hidden = true;
+    $("b-saves-title").hidden = true;
+    $("b-lang").hidden = true;
+    $("title").hidden = false;
     return;
   }
   const q = new URLSearchParams(location.search), lg = q.get("lang") || savedLang();
   if (lg) chooseLang(lg); else setState("lang");
-  // Test hooks: ?lang=ru sets the language, ?lvl=2 starts on that floor, ?all=1 hands over the three items, ?god=1 stops damage.
   if (q.has("lvl")) {
     if (!lg) setLang("en");
     if (q.has("all")) { G.has.book = G.has.charm = G.has.cloak = true; for (const k of ["has_book", "has_charm", "has_cloak"]) G.flags.add(k); }
     G.god = q.has("god");
-    loadLevel(Math.max(0, Math.min(LEVELS.length - 1, +q.get("lvl"))));
+    loadLevel(Math.max(0, Math.min(LEVELS.length - 1, +q.get("lvl"))), -1, false);
     setState("play");
   }
-  window.hex = { G, I, press, release, tick, puzzleClick, state: () => state };
+  window.hex = {
+    G, I, press, release, tick, puzzleClick, state: () => state,
+    save: { saveToSlot, captureSaveState, applySaveState, encodeSaveCode, decodeSaveCode, listSlots, deleteSlot },
+  };
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 boot();

@@ -5,10 +5,10 @@
 // joints: hips, a spine in two parts, neck, shoulders, elbows, wrists, knees
 // and ankles. Her hair, skirt and cloak are cloth that trails behind her.
 
-import { THREE, T, mesh, makeMat, Cloth, GLOW } from "./gfx.js";
+import { THREE, T, mesh, makeMat, Cloth, GLOW, SHADOW } from "./gfx.js";
 
 const SKIN = [0.97, 0.8, 0.72], DIM = [0.75, 0.75, 0.75];
-export const ATK_TIME = 0.3;
+export const ATK_TIME = 0.28;
 
 export function makeLisa(scene) {
   const mat = makeMat(), matD = makeMat({ double: true });
@@ -50,13 +50,38 @@ export function makeLisa(scene) {
   }, chest);
   const palms = mesh(GLOW, (g) => g.card(0, -0.3, 0, 0.6, 0.6, T.glow, [0.8, 0.3, 1]), root, 0, 1.2, 0.5);
 
+  // Curved 3D slash ribbon for melee book swings, tilted per combo hit.
+  const slashMat = makeMat({ unlit: true });
+  const slash = mesh(slashMat, (g) => {
+    const N = 8, r0 = 0.65, r1 = 1.65;
+    for (let i = 0; i < N; i++) {
+      const a0 = -1.15 + i / N * 2.3, a1 = -1.15 + (i + 1) / N * 2.3;
+      const w0 = Math.sin(i / N * Math.PI), w1 = Math.sin((i + 1) / N * Math.PI);
+      const R0a = r0 + (r1 - r0) * (1 - w0) * 0.45, R0b = r0 + (r1 - r0) * (1 - w1) * 0.45;
+      g.quad(
+        [Math.sin(a0) * R0a, 0, Math.cos(a0) * R0a],
+        [Math.sin(a1) * R0b, 0, Math.cos(a1) * R0b],
+        [Math.sin(a1) * r1, 0, Math.cos(a1) * r1],
+        [Math.sin(a0) * r1, 0, Math.cos(a0) * r1],
+        T.white, [1, 1, 1], 1
+      );
+    }
+  }, root, 0, 1.05, 0.15);
+  slash.visible = false;
+
+  // Soft dark blob shadow projected onto the floor below Lisa.
+  const shadow = mesh(SHADOW, (g) => g.quad([-0.55, 0, 0.55], [0.55, 0, 0.55], [0.55, 0, -0.55], [-0.55, 0, -0.55], T.glow, [0.72, 0.72, 0.72], 1), scene);
+
   const skirt = new Cloth({
     cols: 10, rows: 5, ring: true, anchor: pelvis, cell: T.skirt, col: [1, 1, 1], stiff: 0.24, len: 0.17, mat: matD,
     rest: (c, r, o) => { const a = c / 10 * Math.PI * 2, R = 0.125 + r * 0.07; o.set(Math.sin(a) * R, 0.07 - r * 0.155, Math.cos(a) * R * 0.85); },
   });
   const hair = new Cloth({
-    cols: 7, rows: 6, ring: false, anchor: head, cell: T.hairLong, col: [1, 1, 1], stiff: 0.13, len: 0.11, mat: matD,
-    rest: (c, r, o) => { const a = (c / 6 - 0.5) * 4.2, R = 0.1 + r * 0.012; o.set(Math.sin(a) * R, 0.2 - r * 0.1, -Math.cos(a) * R); },
+    cols: 7, rows: 6, ring: false, anchor: head, cell: T.hairLong, col: [1, 1, 1], stiff: 0.14, len: 0.1, mat: matD,
+    rest: (c, r, o) => {
+      const f = c / 6 - 0.5, taper = 1 - r * 0.09, a = f * 3.5 * taper, R = 0.092 + r * 0.008;
+      o.set(Math.sin(a) * R, 0.18 - r * 0.095, -Math.cos(a) * R - r * 0.005);
+    },
   });
   const cloak = new Cloth({
     cols: 5, rows: 5, ring: false, anchor: chest, cell: T.star, col: [0.55, 0.5, 0.9], stiff: 0.11, len: 0.24, mat: matD,
@@ -90,7 +115,7 @@ export function makeLisa(scene) {
   ];
   const REST = 3.5, EVERY = 6.5;
 
-  function update(e, has, dt, t, wind, camQ, hide) {
+  function update(e, has, dt, t, wind, camQ, hide, groundY = e.y) {
     const sp = Math.hypot(e.vx, e.vz);
     // Turn to the heading by the shorter way round.
     let turn = e.dead ? 0 : (e.dir - yaw) % 6.2832;
@@ -144,8 +169,25 @@ export function makeLisa(scene) {
     if (e.stun > 0 && !e.dead) { K.lean = -0.4; K.spread = 0.9; K.headX = -0.3; }
     if (e.castT > 0) { K.armL = -1.55; K.armR = -1.55; K.elbL = 0; K.elbR = 0; K.spread = 0; K.armLz = K.armRz = 0; K.spine = -0.08; }
     if (e.atkT > 0) {
-      const p = 1 - e.atkT / ATK_TIME, q = p < 0.5 ? p * 2 : 1;
-      K.armR = -2.9 + q * 3.5; K.elbR = -0.2; K.handR = -0.4 + q * 0.8; K.twist = 0.5 - q * 1.0; K.hipY = -0.15 + q * 0.3; K.lean += 0.15;
+      const dur = e.atkDur || ATK_TIME, p = Math.max(0, Math.min(1, 1 - e.atkT / dur)), q = p < 0.45 ? p / 0.45 : 1;
+      const kind = e.atkKind || 0;
+      if (kind === 0) {
+        // Hit 1: quick forehand book swipe right-to-left
+        K.armR = -1.6 + q * 0.3; K.armRz = 1.2 - q * 2.1; K.elbR = -0.35; K.handR = -0.3 + q * 0.6;
+        K.twist = 0.55 - q * 1.15; K.hipY = -0.18 + q * 0.36; K.lean += 0.16;
+      } else if (kind === 1) {
+        // Hit 2: wide backhand cross-swing left-to-right
+        K.armR = -1.45 - q * 0.2; K.armRz = -0.9 + q * 2.2; K.elbR = -0.25; K.handR = 0.3 - q * 0.6;
+        K.twist = -0.65 + q * 1.3; K.hipY = 0.22 - q * 0.44; K.lean += 0.2;
+      } else if (kind === 2) {
+        // Hit 3: heavy overhead hardcover slam
+        K.armR = -3.1 + q * 3.9; K.armL = -2.4 + q * 2.6; K.elbR = -0.15; K.handR = -0.5 + q * 1.1;
+        K.spine = -0.28 + q * 0.55; K.lean += 0.26 * q; K.drop += 0.08 * q;
+      } else {
+        // Air chop: diagonal spin slash
+        K.armR = -2.5 + q * 3.1; K.armRz = 0.7 - q * 1.3; K.elbR = -0.2;
+        K.twist = 0.7 - q * 1.5; K.lean += 0.22;
+      }
     }
     still = still && e.atkT <= 0 && e.castT <= 0 && e.stun <= 0;
     idle = still ? idle + dt : 0;
@@ -180,6 +222,30 @@ export function makeLisa(scene) {
     cloak.mesh.visible = has.cloak && !blink;
     charm.visible = has.charm;
     palms.visible = e.castT > 0;
+
+    // 3D slash crescent during active attack frames
+    const dur = e.atkDur || ATK_TIME, ap = e.atkT > 0 ? 1 - e.atkT / dur : -1;
+    if (!blink && ap >= 0.14 && ap <= 0.82) {
+      const kind = e.atkKind || 0, fade = 1 - Math.abs((ap - 0.44) / 0.38);
+      const sc = kind === 2 ? 1.28 : kind === 1 ? 1.1 : 1.0;
+      slash.visible = true;
+      slash.position.set(0, kind === 2 ? 1.15 : 1.02, 0.15);
+      slash.scale.set(kind === 1 ? -sc : sc, sc, sc);
+      slash.rotation.set(kind === 2 ? (ap - 0.45) * 1.6 : 0.1, (ap - 0.45) * (kind === 1 ? 1.2 : -1.2), kind === 2 ? Math.PI / 2 : kind === 3 ? 0.65 : kind === 1 ? -0.18 : 0.15);
+      const b = Math.max(0.15, fade);
+      if (kind === 2) slashMat.uniforms.uTint.value.setRGB(1.0 * b, 0.82 * b, 0.35 * b);
+      else if (kind === 3) slashMat.uniforms.uTint.value.setRGB(0.55 * b, 0.92 * b, 1.0 * b);
+      else slashMat.uniforms.uTint.value.setRGB(0.88 * b, 0.55 * b, 1.0 * b);
+    } else slash.visible = false;
+
+    // Ground drop shadow shrinks and softens with jump height
+    const h = Math.max(0, e.y - groundY);
+    shadow.visible = !e.dead && h < 10;
+    if (shadow.visible) {
+      shadow.position.set(e.x, groundY + 0.03, e.z);
+      const s = Math.max(0.35, 1.05 - h * 0.08);
+      shadow.scale.set(s, 1, s);
+    }
 
     root.updateMatrixWorld(true);
     if (palms.visible) palms.quaternion.copy(root.quaternion).invert().multiply(camQ);

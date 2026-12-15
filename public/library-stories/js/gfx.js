@@ -194,7 +194,11 @@ float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75);
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 void main() {
   vec4 t = texture2D(uMap, vUvw.xy / vUvw.z);
-#ifdef UNLIT
+#ifdef DARK
+  float a = t.r * vCol.r * (1.0 - vFog);
+  if (a < 0.02) discard;
+  gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+#elif defined(UNLIT)
   gl_FragColor = vec4(t.rgb * vCol * (1.0 - vFog), 1.0);
 #else
   if (t.a < 0.5) discard;
@@ -204,10 +208,11 @@ void main() {
 #endif
 }`;
 
-// opts: unlit (additive glow), double, fall (rain volume), map, scroll
+// opts: unlit (additive glow), dark (soft alpha drop shadow), double, fall (rain volume), map, scroll
 export function makeMat(o = {}) {
   const defines = {};
-  if (o.unlit) defines.UNLIT = 1;
+  if (o.unlit || o.dark) defines.UNLIT = 1;
+  if (o.dark) defines.DARK = 1;
   if (o.fall) defines.FALL = 1;
   const m = new THREE.ShaderMaterial({
     uniforms: {
@@ -219,15 +224,16 @@ export function makeMat(o = {}) {
       uFall: { value: new THREE.Vector3(o.fall ? o.fall[0] : 0, o.fall ? o.fall[1] : 1, o.fall ? o.fall[2] : 0) },
     },
     vertexShader: VERT, fragmentShader: FRAG, defines,
-    side: o.double || o.unlit ? THREE.DoubleSide : THREE.FrontSide,
+    side: o.double || o.unlit || o.dark ? THREE.DoubleSide : THREE.FrontSide,
   });
-  if (o.unlit) { m.transparent = true; m.blending = THREE.AdditiveBlending; m.depthWrite = false; }
+  if (o.dark) { m.transparent = true; m.blending = THREE.NormalBlending; m.depthWrite = false; }
+  else if (o.unlit) { m.transparent = true; m.blending = THREE.AdditiveBlending; m.depthWrite = false; }
   return m;
 }
 
-// The two materials nearly everything shares.
-export let LIT, GLOW;
-export function initMaterials() { LIT = makeMat(); GLOW = makeMat({ unlit: true }); }
+// The three materials nearly everything shares.
+export let LIT, GLOW, SHADOW;
+export function initMaterials() { LIT = makeMat(); GLOW = makeMat({ unlit: true }); SHADOW = makeMat({ dark: true }); }
 
 // ---------------------------------------------------------------- geometry
 
@@ -258,6 +264,28 @@ export class Geo {
     this.u.push(r[0], r[2], r[1], r[2], r[1], r[3], r[0], r[3]);
     for (let k = 0; k < 4; k++) { this.n.push(nx, ny, nz); this.c.push(col[0], col[1], col[2], emi); }
     this.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    return this;
+  }
+
+  // Quad with per-corner RGB colors [c0, c1, c2, c3] for baked ambient occlusion.
+  // Flips the split diagonal when needed to avoid corner interpolation artifacts.
+  quadAO(a, b, c, d, cell = T.white, cols = [WHITE, WHITE, WHITE, WHITE], emi = 0, uv = null) {
+    const base = this.p.length / 3;
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    const r = uv || uvRect(cell, UVR);
+    this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
+    this.u.push(r[0], r[2], r[1], r[2], r[1], r[3], r[0], r[3]);
+    for (let k = 0; k < 4; k++) {
+      const ck = cols[k];
+      this.n.push(nx, ny, nz);
+      this.c.push(ck[0], ck[1], ck[2], emi);
+    }
+    const lum = (k) => cols[k][0] + cols[k][1] + cols[k][2];
+    if (lum(0) + lum(2) < lum(1) + lum(3)) this.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+    else this.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
     return this;
   }
 
@@ -386,6 +414,193 @@ export class Particles {
     // Skip the upload when nothing moved this frame and nothing moved last frame.
     if (live || this.live) { this.pos.needsUpdate = true; this.col.needsUpdate = true; }
     this.live = live;
+  }
+}
+
+// Tumbling paper pages torn loose by heavy book swings and hits.
+export class PageParticles {
+  constructor(n = 48) {
+    this.n = n; this.next = 0; this.live = 0;
+    // x y z vx vy vz life maxLife yaw pitch wy wp
+    this.d = new Float32Array(n * 12);
+    const g = new Geo();
+    for (let i = 0; i < n; i++) g.quad([0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], T.paper, [0.95, 0.9, 0.78], 0.35);
+    this.geo = g.build();
+    this.pos = this.geo.attributes.position;
+    this.pos.setUsage(THREE.DynamicDrawUsage);
+    this.mat = makeMat({ double: true });
+    this.mesh = new THREE.Mesh(this.geo, this.mat);
+    this.mesh.frustumCulled = false;
+  }
+  burst(x, y, z, count, speed = 4.5) {
+    for (let k = 0; k < count; k++) {
+      const i = this.next; this.next = (i + 1) % this.n;
+      const o = i * 12, d = this.d, a = Math.random() * 6.283, s = speed * (0.4 + Math.random() * 0.7);
+      d[o] = x + (Math.random() - 0.5) * 0.4; d[o + 1] = y + (Math.random() - 0.5) * 0.4; d[o + 2] = z + (Math.random() - 0.5) * 0.4;
+      d[o + 3] = Math.cos(a) * s; d[o + 4] = 1.6 + Math.random() * 3.2; d[o + 5] = Math.sin(a) * s;
+      d[o + 6] = d[o + 7] = 0.7 + Math.random() * 0.55;
+      d[o + 8] = Math.random() * 6.283; d[o + 9] = Math.random() * 6.283;
+      d[o + 10] = (Math.random() - 0.5) * 14; d[o + 11] = (Math.random() - 0.5) * 12;
+    }
+  }
+  clear() { for (let i = 0; i < this.n; i++) this.d[i * 12 + 6] = 0; }
+  update(dt) {
+    const d = this.d, P = this.pos.array;
+    let live = 0;
+    for (let i = 0; i < this.n; i++) {
+      const o = i * 12, p = i * 12;
+      let w = 0, h = 0;
+      if (d[o + 6] > 0) {
+        d[o + 6] -= dt;
+        d[o + 3] *= Math.pow(0.18, dt); d[o + 5] *= Math.pow(0.18, dt);
+        d[o + 4] = Math.max(-1.6, d[o + 4] - 5.5 * dt);
+        const fl = Math.sin(d[o + 6] * 12 + i) * 0.9;
+        d[o] += (d[o + 3] + fl) * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += (d[o + 5] - fl * 0.7) * dt;
+        d[o + 8] += d[o + 10] * dt; d[o + 9] += d[o + 11] * dt;
+        const k = Math.max(0, Math.min(1, d[o + 6] / 0.25));
+        w = 0.13 * k; h = 0.17 * k; live++;
+      }
+      const x = d[o], y = d[o + 1], z = d[o + 2];
+      const cy = Math.cos(d[o + 8]), sy = Math.sin(d[o + 8]), cp = Math.cos(d[o + 9]), sp = Math.sin(d[o + 9]);
+      const rx = cy * w, rz = sy * w;
+      const ux = -sy * sp * h, uy = cp * h, uz = cy * sp * h;
+      P[p] = x - rx - ux; P[p + 1] = y - uy; P[p + 2] = z - rz - uz;
+      P[p + 3] = x + rx - ux; P[p + 4] = y - uy; P[p + 5] = z + rz - uz;
+      P[p + 6] = x + rx + ux; P[p + 7] = y + uy; P[p + 8] = z + rz + uz;
+      P[p + 9] = x - rx + ux; P[p + 10] = y + uy; P[p + 11] = z - rz + uz;
+    }
+    if (live || this.live) this.pos.needsUpdate = true;
+    this.live = live;
+  }
+}
+
+// Reusable 3D visual effects for Purple Ray, Chain Lightning, Hoarfrost, and target lock.
+export class SpellFX {
+  constructor(scene) {
+    // 1. Purple Ray beam (crossed glowing quads scaled along +Z)
+    this.beamMat = makeMat({ unlit: true });
+    const bg = new Geo();
+    bg.quad([-0.24, 0, 0], [0.24, 0, 0], [0.24, 0, 1], [-0.24, 0, 1], T.glow, [0.85, 0.35, 1], 1);
+    bg.quad([0, -0.24, 0], [0, 0.24, 0], [0, 0.24, 1], [0, -0.24, 1], T.glow, [0.95, 0.7, 1], 1);
+    this.beamMesh = new THREE.Mesh(bg.build(), this.beamMat);
+    this.beamMesh.visible = false; this.beamMesh.frustumCulled = false;
+    this.beamLife = 0; this.beamMax = 0.35; this.beamLen = 1;
+    scene.add(this.beamMesh);
+
+    // 2. Chain Lightning jagged ribbon (up to 64 segments, re-jittered each frame)
+    this.maxSeg = 64;
+    const lg = new Geo();
+    for (let i = 0; i < this.maxSeg; i++) lg.quad([0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], T.white, [1, 0.96, 0.55], 1);
+    this.boltGeo = lg.build();
+    this.boltPos = this.boltGeo.attributes.position;
+    this.boltPos.setUsage(THREE.DynamicDrawUsage);
+    this.boltMat = makeMat({ unlit: true });
+    this.boltMesh = new THREE.Mesh(this.boltGeo, this.boltMat);
+    this.boltMesh.visible = false; this.boltMesh.frustumCulled = false;
+    this.boltLife = 0; this.boltPts = [];
+    scene.add(this.boltMesh);
+
+    // 3. Hoarfrost expanding floor ring
+    this.ringMat = makeMat({ unlit: true });
+    const rg = new Geo(), N = 16;
+    for (let i = 0; i < N; i++) {
+      const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2;
+      const r0 = 0.78, r1 = 1.0;
+      rg.quad([Math.sin(a0) * r0, 0, Math.cos(a0) * r0], [Math.sin(a1) * r0, 0, Math.cos(a1) * r0],
+        [Math.sin(a1) * r1, 0, Math.cos(a1) * r1], [Math.sin(a0) * r1, 0, Math.cos(a0) * r1], T.white, [0.55, 1, 0.92], 1);
+    }
+    this.ringMesh = new THREE.Mesh(rg.build(), this.ringMat);
+    this.ringMesh.visible = false; this.ringMesh.frustumCulled = false;
+    this.ringLife = 0; this.ringMax = 0.42; this.ringRad = 11;
+    scene.add(this.ringMesh);
+
+    // 4. Soft target lock floor ring
+    this.lockMat = makeMat({ unlit: true });
+    const kg = new Geo(), KN = 12;
+    for (let i = 0; i < KN; i++) {
+      const a0 = i / KN * Math.PI * 2, a1 = (i + 0.65) / KN * Math.PI * 2;
+      kg.quad([Math.sin(a0) * 0.78, 0, Math.cos(a0) * 0.78], [Math.sin(a1) * 0.78, 0, Math.cos(a1) * 0.78],
+        [Math.sin(a1) * 1.0, 0, Math.cos(a1) * 1.0], [Math.sin(a0) * 1.0, 0, Math.cos(a0) * 1.0], T.white, [0.85, 0.45, 1], 1);
+    }
+    this.lockMesh = new THREE.Mesh(kg.build(), this.lockMat);
+    this.lockMesh.visible = false; this.lockMesh.frustumCulled = false;
+    scene.add(this.lockMesh);
+  }
+  beam(x0, y0, z0, x1, y1, z1) {
+    this.beamLen = Math.max(0.5, Math.hypot(x1 - x0, y1 - y0, z1 - z0));
+    this.beamMesh.position.set(x0, y0, z0);
+    this.beamMesh.lookAt(x1, y1, z1);
+    this.beamLife = this.beamMax;
+    this.beamMesh.visible = true;
+  }
+  bolts(pts) {
+    this.boltPts = pts;
+    this.boltLife = 0.34;
+    this.boltMesh.visible = pts.length >= 2;
+  }
+  ring(x, y, z, rad = 11) {
+    this.ringMesh.position.set(x, y, z);
+    this.ringRad = rad;
+    this.ringLife = this.ringMax;
+    this.ringMesh.visible = true;
+  }
+  setLock(e, gy, t) {
+    if (!e) { this.lockMesh.visible = false; return; }
+    this.lockMesh.visible = true;
+    this.lockMesh.position.set(e.x, gy + 0.05, e.z);
+    const s = Math.max(0.65, e.w * 0.85) * (1 + Math.sin(t * 7) * 0.06);
+    this.lockMesh.scale.set(s, 1, s);
+    this.lockMesh.rotation.y = t * 2.2;
+    this.lockMat.uniforms.uTint.value.setRGB(e.frz > 0 ? 0.5 : 0.9, e.frz > 0 ? 1 : 0.4, 1);
+  }
+  clear() {
+    this.beamLife = 0; this.boltLife = 0; this.ringLife = 0; this.boltPts = [];
+    this.beamMesh.visible = this.boltMesh.visible = this.ringMesh.visible = this.lockMesh.visible = false;
+  }
+  update(dt, cam) {
+    if (this.beamLife > 0) {
+      this.beamLife = Math.max(0, this.beamLife - dt);
+      const k = this.beamLife / this.beamMax;
+      this.beamMesh.scale.set(0.25 + k * 1.4, 0.25 + k * 1.4, this.beamLen);
+      this.beamMat.uniforms.uTint.value.setScalar(k * 1.3);
+      if (this.beamLife <= 0) this.beamMesh.visible = false;
+    }
+    if (this.ringLife > 0) {
+      this.ringLife = Math.max(0, this.ringLife - dt);
+      const p = 1 - this.ringLife / this.ringMax;
+      const r = 0.8 + p * (this.ringRad - 0.8);
+      this.ringMesh.scale.set(r, 1, r);
+      this.ringMat.uniforms.uTint.value.setScalar((1 - p) * 1.1);
+      if (this.ringLife <= 0) this.ringMesh.visible = false;
+    }
+    if (this.boltLife > 0) {
+      this.boltLife = Math.max(0, this.boltLife - dt);
+      const k = this.boltLife / 0.34, P = this.boltPos.array;
+      const m = cam.matrixWorld.elements, rx = m[0], ry = m[1], rz = m[2], ux = m[4], uy = m[5], uz = m[6];
+      const w = 0.12 * (0.4 + k * 0.9);
+      let seg = 0;
+      for (let h = 0; h < this.boltPts.length - 1 && seg < this.maxSeg; h++) {
+        const a = this.boltPts[h], b = this.boltPts[h + 1], subs = 7;
+        let px = a[0], py = a[1], pz = a[2];
+        for (let s = 1; s <= subs && seg < this.maxSeg; s++) {
+          const f = s / subs, j = s < subs ? 0.45 : 0;
+          const nx = a[0] + (b[0] - a[0]) * f + (Math.random() - 0.5) * j;
+          const ny = a[1] + (b[1] - a[1]) * f + (Math.random() - 0.5) * j;
+          const nz = a[2] + (b[2] - a[2]) * f + (Math.random() - 0.5) * j;
+          const o = seg * 12;
+          const ox = (rx + ux * 0.5) * w, oy = (ry + uy * 0.5) * w, oz = (rz + uz * 0.5) * w;
+          P[o] = px - ox; P[o + 1] = py - oy; P[o + 2] = pz - oz;
+          P[o + 3] = px + ox; P[o + 4] = py + oy; P[o + 5] = pz + oz;
+          P[o + 6] = nx + ox; P[o + 7] = ny + oy; P[o + 8] = nz + oz;
+          P[o + 9] = nx - ox; P[o + 10] = ny - oy; P[o + 11] = nz - oz;
+          px = nx; py = ny; pz = nz; seg++;
+        }
+      }
+      for (; seg < this.maxSeg; seg++) { const o = seg * 12; for (let j = 0; j < 12; j++) P[o + j] = 0; }
+      this.boltPos.needsUpdate = true;
+      this.boltMat.uniforms.uTint.value.setScalar(k * 1.4);
+      if (this.boltLife <= 0) this.boltMesh.visible = false;
+    }
   }
 }
 

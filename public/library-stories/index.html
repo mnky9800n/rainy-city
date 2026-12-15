@@ -86,6 +86,21 @@ a { color: var(--magic); }
 .keys { display: grid; grid-template-columns: auto auto; gap: 0.15em 1.5em; text-align: left; font-size: 1em; margin-bottom: 1em; }
 .keys b { color: var(--magic); font-weight: normal; }
 
+/* Client-side save slots & portable export/import */
+#saves { gap: 0.45em; }
+.slots { width: 38em; max-width: 100%; display: flex; flex-direction: column; gap: 0.35em; margin-bottom: 0.35em; }
+.slot { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; padding: 0.4em 0.7em; background: rgba(20, 16, 44, 0.9); border: 0.125em solid var(--lisa2); text-align: left; }
+.slot .info { display: flex; flex-direction: column; min-width: 0; }
+.slot .sname { font-size: 0.95em; color: var(--magic2); }
+.slot .smeta { font-family: "ChiKareGo2", "Geneva", sans-serif; font-size: 1.05em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot .sacts { display: flex; gap: 0.25em; flex-shrink: 0; }
+.slot button { font-size: 0.9em; padding: 0.25em 0.65em; margin: 0; }
+.save-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3em; }
+.save-tools button { font-size: 0.95em; padding: 0.3em 0.8em; margin: 0; }
+#save-code-box { display: flex; gap: 0.3em; width: 38em; max-width: 100%; }
+#save-code-in { flex: 1; font-family: monospace; font-size: 0.9em; background: #0d0a1e; color: var(--magic); border: 0.125em solid var(--lisa); padding: 0.3em 0.5em; }
+#save-msg { min-height: 1.2em; font-size: 0.95em; color: var(--magic); margin: 0; }
+
 /* Phones held upright get a line asking for landscape. */
 .rot { display: none; color: var(--magic2) !important; }
 @media (orientation: portrait) and (pointer: coarse) { .rot { display: block; } }
@@ -139,7 +154,7 @@ a { color: var(--magic); }
   <div id="title" class="screen" hidden>
     <h1 data-t>RAINY CITY LIBRARY STORIES</h1>
     <div class="sub" data-t>After Hours</div>
-    <div><button id="b-cont" data-t hidden>Continue</button><button id="b-new" data-t>New game</button><button id="b-lang" data-t>Language</button></div>
+    <div><button id="b-cont" data-t hidden>Continue</button><button id="b-new" data-t>New game</button><button id="b-saves-title" data-t>Saves</button><button id="b-lang" data-t>Language</button></div>
     <p></p>
     <small class="rot" data-t>Turn your phone on its side.</small>
     <small><span data-t>Enter to start · M mutes the sound</span><br><a href="/" data-t>← back to Rainy City</a></small>
@@ -160,7 +175,25 @@ a { color: var(--magic); }
       <b data-t>V / I</b><span data-t>the cloak of darkness, once you have it</span>
       <b data-t>F / Enter</b><span data-t>read, examine, go through a door, push a wall</span>
     </div>
-    <div><button id="b-resume" data-t>Back to it</button><button id="b-quit" data-t>Title screen</button></div>
+    <div><button id="b-resume" data-t>Back to it</button><button id="b-qsave" data-t>Quick Save</button><button id="b-saves-pause" data-t>Save / Load</button><button id="b-quit" data-t>Title screen</button></div>
+  </div>
+
+  <div id="saves" class="screen" hidden>
+    <div class="sub" data-t>SAVED GAMES</div>
+    <div class="slots" id="save-slots"></div>
+    <div class="save-tools">
+      <button id="b-exp-json" data-t>Export file</button>
+      <button id="b-imp-json" data-t>Import file</button>
+      <button id="b-exp-code" data-t>Copy code</button>
+      <button id="b-imp-code" data-t>Paste code</button>
+      <button id="b-saves-back" data-t>Back</button>
+    </div>
+    <div id="save-code-box" hidden>
+      <input id="save-code-in" type="text" placeholder="RCLS2:...">
+      <button id="b-code-apply" data-t>Load code</button>
+    </div>
+    <input id="save-file-in" type="file" accept=".json,application/json" hidden>
+    <p id="save-msg"></p>
   </div>
 
   <div id="end" class="screen" hidden>

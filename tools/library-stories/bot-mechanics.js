@@ -34,9 +34,17 @@
     out.ledge = { hung, still: L.hang, y: r1(L.y), z: r1(L.z), ground: L.onGround };
     // and lets go when she pulls back
     put(31.5, 6, 13.5); step({ mx: -1, jumpP: true, jump: true }); run(50, () => ({ mx: -1, jump: true })); run(20, () => ({ mx: 1 })); run(40); out.letGo = [L.hang, r1(L.y)];
-    // combat: the enemy is off to one side and she turns to it
+    // combat: 3-hit combo turns to nearby enemy and finishes it
     put(40, 6, 40); const c = find("cultist"); c.x = 40.8; c.z = 40.9; c.y = 6; c.s = 3; c.t = 5;
-    run(90, (i) => ({ atkP: i % 20 === 0 })); out.cultistHp = c.hp;
+    run(90, (i) => ({ atkP: i % 18 === 0 })); out.cultistHp = c.hp;
+    // client-side save slot + portable RCLS2 save code roundtrip + dead enemy persistence
+    const sv = h.save.saveToSlot("1");
+    const code = h.save.encodeSaveCode(sv.data);
+    const dec = h.save.decodeSaveCode(code);
+    h.save.applySaveState(dec.data);
+    out.saveRoundtrip = { ok: sv.ok && dec.ok, codePrefix: code.startsWith("RCLS2:"), deadKept: !G.ents.some((e) => e.sid === c.sid && !e.dead) };
+    h.save.deleteSlot("1"); h.save.deleteSlot("auto");
+    L = G.lisa;
     // rewind
     put(45, 6, 52); L.hp = 8; L.inv = 0; G.snaps.length = 0;
     run(100); const z0 = L.z; run(60, () => ({ mx: -1 })); const z1 = L.z; L.hp = 3;
@@ -49,22 +57,23 @@
   }
   if (lvl === 1) {
     // embers, death, and waking at the door she came in by
-    let L = put(16.5, 6, 37.5); L.hp = 1; L.inv = 0; run(90); out.deadInEmbers = L.dead;
+    let L = put(25.5, 6, 37.5); L.hp = 1; L.inv = 0; run(90); out.deadInEmbers = L.dead;
     run(200); L = G.lisa; out.respawn = { x: r1(L.x), z: r1(L.z), hp: L.hp };
-    put(55.5, 6, 31.5); go(55.5, 24, 160); out.sealHolds = r1(L.z);
+    const dm = find("door");
+    put(dm.x + 1.5, 6, dm.z + 4.5); go(dm.x + 1.5, dm.z - 2, 160); out.sealHolds = r1(L.z) >= dm.z + dm.d - 0.5;
     // Spell books. Walking over one takes it; a different one has to be asked for.
     const cs = G.ents.filter((e) => e.type === "cultist"), far = (e, x, z) => { e.x = x; e.z = z; e.y = 6; e.s = 3; e.t = 99; e.vx = e.vz = 0; e.hp = 3; e.dead = false; e.frz = 0; };
     const tr = find("tome", (e) => e.pid === "ray"), tf = find("tome", (e) => e.pid === "frost");
     L = put(tr.x, tr.y, tr.z); run(2); out.took = [L.spell, L.charges];
     put(tf.x, tf.y, tf.z); run(2); out.swap = G.prompt; step({ useP: true }); out.swapped = [L.spell, L.charges];
-    // hoarfrost: everyone near stops, and stays stopped
-    put(57, 6, 40); cs.forEach((c, i) => far(c, 57 + (i - 1.5) * 3, 45)); cs[0].s = 0; cs[0].t = 0;
+    // hoarfrost: everyone near stops, and stays stopped; melee shatters frozen enemy for 2x
+    put(52, 6, 34); cs.forEach((c, i) => far(c, 52 + (i - 1.5) * 3, 39)); cs[0].s = 0; cs[0].t = 0;
     step({ castP: true }); const x0 = cs[0].x, z0 = cs[0].z; run(60);
     out.frost = { frozen: cs.filter((c) => c.frz > 0).length, moved: r1(Math.hypot(cs[0].x - x0, cs[0].z - z0)), hp: L.hp, left: L.charges };
     // the purple ray goes through two in a line
-    L.spell = "ray"; L.charges = 3; L.castCd = 0; put(57, 6, 40); L.dir = 0; far(cs[0], 57, 44); far(cs[1], 57, 47); far(cs[2], 51, 40); far(cs[3], 63, 40);
+    L.spell = "ray"; L.charges = 3; L.castCd = 0; put(52, 6, 34); L.dir = 0; far(cs[0], 52, 38); far(cs[1], 52, 41); far(cs[2], 46, 34); far(cs[3], 58, 34);
     step({ castP: true }); out.ray = { hit: [cs[0].dead, cs[1].dead], missed: [cs[2].hp, cs[3].hp], left: L.charges };
-    // chain lightning takes whoever is near, whichever way she faces
+    // chain lightning arcs through nearby enemies
     L.spell = "storm"; L.charges = 1; L.castCd = 0; L.dir = PI;
     step({ castP: true }); out.storm = { hp: [cs[2].hp, cs[3].hp], spell: L.spell, left: L.charges };
     // with no book in hand the cast key goes back to the missile
