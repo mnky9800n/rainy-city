@@ -161,12 +161,27 @@ uniform vec3 uLPos[${MAXL}]; uniform vec3 uLCol[${MAXL}]; uniform float uLRad[${
 uniform vec3 uTint; uniform vec2 uScroll; uniform vec3 uFall; uniform vec3 uRim;
 attribute vec4 col;
 varying vec3 vCol; varying vec3 vUvw; varying float vFog;
+#ifdef PS2
+varying vec3 vNorm; varying vec3 vWPos; varying vec3 vView; varying vec2 vUv; varying float vEmi;
+#endif
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
 #ifdef FALL
   wp.y = mod(wp.y - uTime * uFall.x, uFall.y);
   wp.x += wp.y * uFall.z;
 #endif
+#ifdef PS2
+  vNorm = normalize(mat3(modelMatrix) * normal);
+  vWPos = wp.xyz;
+  vView = cameraPosition - wp.xyz;
+  vUv = uv + uScroll * uTime;
+  vCol = col.rgb * uTint;
+  vEmi = col.a;
+  vUvw = vec3(0.0);
+  vec4 p = projectionMatrix * viewMatrix * wp;
+  vFog = clamp((p.w - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);
+  gl_Position = p;
+#else
 #ifdef UNLIT
   vCol = col.rgb * uTint;
 #else
@@ -190,14 +205,51 @@ void main() {
   vUvw = vec3((uv + uScroll * uTime) * p.w, p.w);
   vFog = clamp((p.w - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);
   gl_Position = p;
+#endif
 }`;
 
 const FRAG = `
 uniform sampler2D uMap; uniform vec3 uFogCol; uniform vec3 uAdd;
 varying vec3 vCol; varying vec3 vUvw; varying float vFog;
+#ifdef PS2
+uniform vec3 uAmb; uniform float uFlash; uniform vec3 uRim; uniform vec2 uSpec;
+uniform vec3 uLPos[${MAXL}]; uniform vec3 uLCol[${MAXL}]; uniform float uLRad[${MAXL}];
+varying vec3 vNorm; varying vec3 vWPos; varying vec3 vView; varying vec2 vUv; varying float vEmi;
+#endif
 float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 void main() {
+#ifdef PS2
+  vec4 t = texture2D(uMap, vUv);
+  if (t.a < 0.5) discard;
+  vec3 n = normalize(vNorm);
+  if (!gl_FrontFacing) n = -n;
+  vec3 vd = normalize(vView);
+  vec3 l = uAmb + uFlash * vec3(0.48, 0.54, 0.78)
+    + vec3(0.14, 0.13, 0.18) * (0.5 + 0.5 * n.y)
+    + vec3(0.10, 0.09, 0.13) * max(dot(n, vd), 0.0);
+  vec3 sp = vec3(0.0);
+  vec3 keyDir = normalize(vec3(0.35, 0.78, 0.52));
+  vec3 keyH = normalize(keyDir + vd);
+  sp += vec3(0.28, 0.24, 0.32) * pow(max(0.0001, dot(n, keyH)), uSpec.y) * uSpec.x;
+  for (int i = 0; i < ${MAXL}; i++) {
+    vec3 d = uLPos[i] - vWPos;
+    float dist = length(d);
+    float a = max(0.0, 1.0 - dist / uLRad[i]);
+    if (a > 0.001) {
+      vec3 ld = d / max(dist, 0.001);
+      float ndl = max(dot(n, ld), 0.0);
+      l += uLCol[i] * a * a * (0.34 + 0.66 * ndl);
+      vec3 h = normalize(ld + vd);
+      sp += uLCol[i] * a * a * pow(max(0.0001, dot(n, h)), uSpec.y) * uSpec.x;
+    }
+  }
+  float rim = pow(max(0.0001, clamp(1.0 - max(dot(n, vd), 0.0), 0.0, 1.0)), 2.2);
+  l = max(l, vec3(0.50, 0.44, 0.48)) + uRim * rim;
+  vec3 lit = mix(l, vec3(1.0), vEmi);
+  vec3 c = mix(t.rgb * vCol * lit + sp + uAdd, uFogCol, vFog);
+  gl_FragColor = vec4(c, 1.0);
+#else
   vec4 t = texture2D(uMap, vUvw.xy / vUvw.z);
 #ifdef DARK
   float a = t.r * vCol.r * (1.0 - vFog);
@@ -211,14 +263,16 @@ void main() {
   c = floor(c * 31.0 + bayer4(gl_FragCoord.xy)) / 31.0;
   gl_FragColor = vec4(c, 1.0);
 #endif
+#endif
 }`;
 
-// opts: unlit (additive glow), dark (soft alpha drop shadow), double, fall (rain volume), map, scroll
+// opts: unlit (additive glow), dark (soft alpha drop shadow), double, fall (rain volume), map, scroll, ps2 (smooth PS2 per-pixel shading)
 export function makeMat(o = {}) {
   const defines = {};
   if (o.unlit || o.dark) defines.UNLIT = 1;
   if (o.dark) defines.DARK = 1;
   if (o.fall) defines.FALL = 1;
+  if (o.ps2) defines.PS2 = 1;
   const m = new THREE.ShaderMaterial({
     uniforms: {
       ...shared,
@@ -226,6 +280,7 @@ export function makeMat(o = {}) {
       uTint: { value: new THREE.Color(1, 1, 1) },
       uAdd: { value: new THREE.Color(0, 0, 0) },
       uRim: { value: o.rim ? new THREE.Color(o.rim[0], o.rim[1], o.rim[2]) : new THREE.Color(0, 0, 0) },
+      uSpec: { value: new THREE.Vector2(o.spec ? o.spec[0] : 0.24, o.spec ? o.spec[1] : 22.0) },
       uScroll: { value: new THREE.Vector2(o.scroll ? o.scroll[0] : 0, o.scroll ? o.scroll[1] : 0) },
       uFall: { value: new THREE.Vector3(o.fall ? o.fall[0] : 0, o.fall ? o.fall[1] : 1, o.fall ? o.fall[2] : 0) },
     },
@@ -269,6 +324,18 @@ export class Geo {
     this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
     this.u.push(r[0], r[2], r[1], r[2], r[1], r[3], r[0], r[3]);
     for (let k = 0; k < 4; k++) { this.n.push(nx, ny, nz); this.c.push(col[0], col[1], col[2], emi); }
+    this.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    return this;
+  }
+
+  // Smooth-shaded quad with explicit per-vertex normals [na, nb, nc, nd].
+  quadSmooth(a, b, c, d, na, nb, nc, nd, cell = T.white, col = WHITE, emi = 0, uv = null) {
+    const base = this.p.length / 3;
+    const r = uv || uvRect(cell, UVR);
+    this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
+    this.n.push(na[0], na[1], na[2], nb[0], nb[1], nb[2], nc[0], nc[1], nc[2], nd[0], nd[1], nd[2]);
+    this.u.push(r[0], r[2], r[1], r[2], r[1], r[3], r[0], r[3]);
+    for (let k = 0; k < 4; k++) this.c.push(col[0], col[1], col[2], emi);
     this.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
     return this;
   }
@@ -622,6 +689,7 @@ export class Cloth {
     Object.assign(this, { cols, rows, ring, anchor, rest, stiff, len });
     const n = cols * rows;
     this.pos = new Float32Array(n * 3); this.prev = new Float32Array(n * 3); this.tgt = new Float32Array(n * 3);
+    this.segLen = new Float32Array(n);
     const vc = ring ? cols + 1 : cols;
     const r = uv || uvRect(cell || T.white, [0, 0, 0, 0]);
     const p = [], u = [], c = [], idx = [];
@@ -660,12 +728,19 @@ export class Cloth {
   // flare: 0..1 radial outward billow (used during aerial flips).
   update(dt, wind = 0, capsules = null, flare = 0) {
     this.targets();
-    const { pos, prev, tgt, cols, rows } = this;
-    if (this.fresh) { pos.set(tgt); prev.set(tgt); this.fresh = false; }
-    const k = Math.min(1, this.stiff * dt * 60), damp = 0.88, g = 9 * dt * dt, maxLen = this.len * 1.22;
+    const { pos, prev, tgt, cols, rows, segLen } = this;
+    if (this.fresh) {
+      pos.set(tgt); prev.set(tgt); this.fresh = false;
+      for (let j = 1; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const idx = j * cols + i, o = idx * 3, up = o - cols * 3;
+        const d = Math.hypot(tgt[o] - tgt[up], tgt[o + 1] - tgt[up + 1], tgt[o + 2] - tgt[up + 2]);
+        segLen[idx] = Math.max(0.02, d * 1.18);
+      }
+    }
+    const k = Math.min(1, this.stiff * dt * 60), damp = 0.88, g = 9 * dt * dt;
     _a.setFromMatrixPosition(this.anchor.matrixWorld);
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      const o = (j * cols + i) * 3;
+      const idx = j * cols + i, o = idx * 3;
       if (j === 0) { for (let a = 0; a < 3; a++) { prev[o + a] = pos[o + a] = tgt[o + a]; } continue; }
       const up = o - cols * 3, loose = j / (rows - 1);
       for (let a = 0; a < 3; a++) {
@@ -704,6 +779,7 @@ export class Cloth {
         }
       }
       // Never stretch away from the point above.
+      const maxLen = segLen[idx] || (this.len * 1.22);
       const dx = pos[o] - pos[up], dy = pos[o + 1] - pos[up + 1], dz = pos[o + 2] - pos[up + 2];
       const d = Math.hypot(dx, dy, dz);
       if (d > maxLen) { const s = maxLen / d; pos[o] = pos[up] + dx * s; pos[o + 1] = pos[up + 1] + dy * s; pos[o + 2] = pos[up + 2] + dz * s; }
@@ -711,10 +787,22 @@ export class Cloth {
     }
     const P = this.mesh.geometry.attributes.position, N = this.mesh.geometry.attributes.normal;
     for (let j = 0; j < rows; j++) for (let i = 0; i < this.vc; i++) {
-      const o = (j * cols + (i % cols)) * 3, q = (j * this.vc + i) * 3;
+      const ci = i % cols, o = (j * cols + ci) * 3, q = (j * this.vc + i) * 3;
       P.array[q] = pos[o]; P.array[q + 1] = pos[o + 1]; P.array[q + 2] = pos[o + 2];
-      const nx = pos[o] - _a.x, nz = pos[o + 2] - _a.z, l = Math.hypot(nx, nz) || 1;
-      N.array[q] = nx / l * 0.9; N.array[q + 1] = 0.3; N.array[q + 2] = nz / l * 0.9;
+      const iL = this.ring ? (ci - 1 + cols) % cols : Math.max(0, ci - 1);
+      const iR = this.ring ? (ci + 1) % cols : Math.min(cols - 1, ci + 1);
+      const jU = Math.max(0, j - 1), jD = Math.min(rows - 1, j + 1);
+      const oL = (j * cols + iL) * 3, oR = (j * cols + iR) * 3;
+      const oU = (jU * cols + ci) * 3, oD = (jD * cols + ci) * 3;
+      const tx = pos[oR] - pos[oL], ty = pos[oR + 1] - pos[oL + 1], tz = pos[oR + 2] - pos[oL + 2];
+      const bx = pos[oD] - pos[oU], by = pos[oD + 1] - pos[oU + 1], bz = pos[oD + 2] - pos[oU + 2];
+      let nx = by * tz - bz * ty, ny = bz * tx - bx * tz, nz = bx * ty - by * tx;
+      const l = Math.hypot(nx, ny, nz);
+      if (l > 1e-4) { N.array[q] = nx / l; N.array[q + 1] = ny / l; N.array[q + 2] = nz / l; }
+      else {
+        const rx = pos[o] - _a.x, rz = pos[o + 2] - _a.z, rl = Math.hypot(rx, rz) || 1;
+        N.array[q] = rx / rl * 0.9; N.array[q + 1] = 0.3; N.array[q + 2] = rz / rl * 0.9;
+      }
     }
     P.needsUpdate = true; N.needsUpdate = true;
   }
