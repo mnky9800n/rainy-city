@@ -29,13 +29,26 @@ export function freeView(v) {
 // A flat glow. userData.bb asks the game to keep it turned toward the camera.
 const glowCard = (key, w, h, cell, col) => { const m = new THREE.Mesh(shared(key, (g) => g.card(0, -h / 2, 0, w, h, cell, col)), GLOW); m.userData.bb = true; return m; };
 
+// Distinct rim light per enemy type so silhouettes always pop against dark rooms.
+const RIM = {
+  cultist: [0.95, 0.22, 0.16],
+  acolyte: [0.82, 0.80, 0.95],
+  imp: [1.0, 0.46, 0.14],
+  thing: [0.95, 0.88, 0.22],
+  brute: [1.05, 0.28, 0.12],
+  boss: [1.15, 0.32, 0.16],
+};
+
 function enemy(build) {
   return (e) => {
-    const m = makeMat(), o = new THREE.Group(), rig = new THREE.Group(), extra = [];
+    const rim = RIM[e.type] || [0.85, 0.3, 0.25];
+    const m = makeMat({ rim }), o = new THREE.Group(), rig = new THREE.Group(), extra = [];
     const own = (mat) => { extra.push(mat); return mat; };
     o.add(rig);
     const sh = new THREE.Mesh(shared("eshadow", (g) => g.quad([-0.6, 0, 0.6], [0.6, 0, 0.6], [0.6, 0, -0.6], [-0.6, 0, -0.6], T.glow, [0.68, 0.68, 0.68], 1)), SHADOW);
-    o.add(sh);
+    // Subtle crimson danger halo on the floor so enemies never disappear into dark carpet.
+    const aura = new THREE.Mesh(shared("eaura", (g) => g.quad([-0.75, 0, 0.75], [0.75, 0, 0.75], [0.75, 0, -0.75], [-0.75, 0, -0.75], T.glow, [0.55, 0.08, 0.06], 1)), GLOW);
+    o.add(sh, aura);
     const upd = build(e, m, rig, own);
     return {
       obj: o,
@@ -52,7 +65,7 @@ function enemy(build) {
           m.uniforms.uTint.value.setScalar(k);
           m.uniforms.uAdd.value.setScalar(0);
           for (const x of extra) { x.uniforms.uTint.value.setScalar(k); x.uniforms.uAdd.value.setScalar(0); }
-          sh.visible = d < 0.9;
+          sh.visible = d < 0.9; aura.visible = false;
           const s = Math.max(0.15, e.w * (1 - d * 0.8));
           sh.position.set(0, gy - e.y + 0.03, 0); sh.scale.set(s, 1, s);
           return;
@@ -63,12 +76,14 @@ function enemy(build) {
         if (e.frz > 0) {
           m.uniforms.uTint.value.setRGB(0.55, 1.0, 1.15);
           m.uniforms.uAdd.value.setRGB(Math.max(m.uniforms.uAdd.value.r, 0.08), Math.max(m.uniforms.uAdd.value.g, 0.25), Math.max(m.uniforms.uAdd.value.b, 0.3));
-        } else m.uniforms.uTint.value.setRGB(1, 1, 1);
+        } else m.uniforms.uTint.value.setRGB(1.12, 1.1, 1.1);
         for (const x of extra) x.uniforms.uTint.value.copy(m.uniforms.uTint.value);
-        sh.visible = h < 12;
+        sh.visible = aura.visible = h < 12;
         if (sh.visible) {
           const s = Math.max(0.35, e.w * 0.95 * Math.max(0.35, 1 - h * 0.06));
           sh.position.set(0, gy - e.y + 0.03, 0); sh.scale.set(s, 1, s);
+          const as = s * (1.25 + Math.sin(t * 4 + e.id) * 0.08);
+          aura.position.set(0, gy - e.y + 0.04, 0); aura.scale.set(as, 1, as);
         }
       },
       dispose() { m.dispose(); for (const x of extra) x.dispose(); },
@@ -99,7 +114,7 @@ export const VIEWS = {
     mesh(m, (g) => {
       g.tube({ n: 8, y0: 0, y1: 0.2, r0: [0.12, 0.12], r1: [0.16, 0.16], cell: CP.head, back: T.robe, v1: 0.55 });
       g.tube({ n: 8, y0: 0.2, y1: 0.36, r0: [0.16, 0.16], r1: [0.05, 0.08], cell: CP.head, back: T.robe, v0: 0.55, cap: "t" });
-      eyes(g, 0.14, 0.15, 0.045, 0.014, [1, 0.1, 0.05]);
+      eyes(g, 0.13, 0.16, 0.048, 0.022, [1, 0.22, 0.12]);
     }, o, 0, 1.38, 0);
     const arm = mesh(m, (g) => {
       g.tube({ y0: -0.55, y1: 0, r0: [0.09, 0.09], r1: [0.07, 0.07], cell: CP.sleeve, cap: "t" });
@@ -119,6 +134,7 @@ export const VIEWS = {
     mesh(m, (g) => g.tube({ y0: 0, y1: 1.44, r0: [0.33, 0.22], r1: [0.2, 0.13], cell: AP.robe, back: T.cloth, col: [0.5, 0.42, 0.46], backCol: SOOT, cap: "tb" }), o);
     mesh(m, (g) => {
       g.tube({ n: 8, y0: 0, y1: 0.34, r0: [0.06, 0.07], r1: [0.11, 0.12], cell: AP.skull, back: T.cloth, backCol: SOOT, cap: "tb" });
+      eyes(g, 0.18, 0.12, 0.036, 0.018, [1, 0.2, 0.15]);
       for (const s of [-1, 1]) {
         g.box(s * 0.16 - 0.035, 0.26, -0.03, s * 0.16 + 0.035, 0.44, 0.03, { col: BONE });
         g.box(s * 0.25 - 0.03, 0.4, -0.03, s * 0.25 + 0.03, 0.62, 0.03, { col: BONE, taper: 0 });
@@ -148,7 +164,7 @@ export const VIEWS = {
         g.tube({ n: 4, y0: 0.08, y1: 0.36, r0: [0.022, 0.022], r1: [0.035, 0.035], c0: [s * 0.24, 0.08], c1: [s * 0.12, 0], cell: T.demon });
       }
     }, o);
-    const md = own(makeMat({ double: true }));
+    const md = own(makeMat({ double: true, rim: RIM.imp }));
     const wings = [-1, 1].map((s) => mesh(md, (g) => g.quad([0, 0, 0], [s * 0.75, 0.25, 0], [s * 0.8, 0.7, 0], [0, 0.35, 0], T.wing, [0.75, 0.6, 0.6]), o, s * 0.1, 0.18, -0.1));
     return (e, t, dt) => {
       const shake = e.s === 1 ? Math.sin(t * 60) * 0.06 : 0;
@@ -219,7 +235,7 @@ export const VIEWS = {
 
   // Mephistopheles: a gaunt figure in a long coat, with the face underneath showing.
   boss: enemy((e, m, o, own) => {
-    const md = own(makeMat({ double: true }));
+    const md = own(makeMat({ double: true, rim: RIM.boss }));
     mesh(m, (g) => {
       g.tube({ n: 8, y0: 0, y1: 2.3, r0: [0.6, 0.4], r1: [0.5, 0.28], cell: MP.coat, back: T.cloth, backCol: SOOT, cap: "tb" });
       g.tube({ n: 8, y0: 2.25, y1: 2.6, r0: [0.2, 0.22], r1: [0.36, 0.34], cell: T.mephFace, back: T.demon, v1: 0.4 });

@@ -101,6 +101,15 @@ a { color: var(--magic); }
 #save-code-in { flex: 1; font-family: monospace; font-size: 0.9em; background: #0d0a1e; color: var(--magic); border: 0.125em solid var(--lisa); padding: 0.3em 0.5em; }
 #save-msg { min-height: 1.2em; font-size: 0.95em; color: var(--magic); margin: 0; }
 
+/* Cinematic 3D rendered intro overlay: widescreen bars, film fade, subtitles */
+#cine { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; }
+#cine-top, #cine-bot { position: absolute; left: 0; right: 0; height: 3.4em; background: #000; transition: transform 0.25s linear; z-index: 2; }
+#cine-top { top: 0; transform-origin: top; }
+#cine-bot { bottom: 0; transform-origin: bottom; display: flex; align-items: center; justify-content: center; padding: 0 3.2em; }
+#cine-sub { margin: 0; text-align: center; font-family: "ChiKareGo2", "Geneva", sans-serif; font-size: 1.18em; line-height: 1.15; color: var(--ink); text-shadow: 0.1em 0.1em 0 #000; }
+#cine-skip { position: absolute; right: 1.1em; top: 0.9em; z-index: 3; font-size: 0.8em; color: #9a94c0; letter-spacing: 0.06em; }
+#cine-fade { position: absolute; inset: 0; background: #000; pointer-events: none; z-index: 1; opacity: 0; }
+
 /* Phones held upright get a line asking for landscape. */
 .rot { display: none; color: var(--magic2) !important; }
 @media (orientation: portrait) and (pointer: coarse) { .rot { display: block; } }
@@ -161,6 +170,12 @@ a { color: var(--magic); }
   </div>
 
   <div id="story" class="screen" hidden><p id="story-p"></p><small>Enter</small></div>
+
+  <div id="cine" hidden>
+    <div id="cine-fade"></div>
+    <div id="cine-top"><span id="cine-skip" data-t>Enter: skip</span></div>
+    <div id="cine-bot"><p id="cine-sub"></p></div>
+  </div>
 
   <div id="pause" class="screen" hidden>
     <div class="sub" data-t>PAUSED</div>

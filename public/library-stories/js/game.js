@@ -265,7 +265,7 @@ export function resetEnts() {
     atkT: 0, atkDur: 0.25, atkKind: 0, abuf: 0,
     castT: 0, castCd: 0, dashT: 0, dashCd: 0, cloakT: 0, cloakCd: 0, rewCd: 0,
     jbuf: 0, coy: 0, air: 1, cut: false, wall: 0, swing: 0, combo: 0, comboT: 0,
-    hang: 0, hangT: 0, hangY: 0, hangX: 0, hangZ: 0, grabCd: 0, gy: G.cpy,
+    hang: 0, hangT: 0, hangY: 0, hangX: 0, hangZ: 0, grabCd: 0, gy: G.cpy, flipT: 0,
   };
   G.ents.push(L);
   const bucket = levelBucket(G.li), seenSid = {};
@@ -566,8 +566,8 @@ function tickLisa(L, I) {
   if (L.atkT > 0) L.atkT -= dt; if (L.castT > 0) L.castT -= dt; if (L.castCd > 0) L.castCd -= dt; if (L.dashCd > 0) L.dashCd -= dt;
   if (L.cloakT > 0) L.cloakT -= dt; if (L.cloakCd > 0) L.cloakCd -= dt; if (L.rewCd > 0) L.rewCd -= dt;
   if (L.jbuf > 0) L.jbuf -= dt; if (L.abuf > 0) L.abuf -= dt; if (L.coy > 0) L.coy -= dt;
-  if (L.comboT > 0) L.comboT -= dt; if (L.grabCd > 0) L.grabCd -= dt;
-  if (L.dead) { L.deadT += dt; L.vx *= 0.9; L.vz *= 0.9; L.vy = Math.max(-MAXFALL, L.vy - GRAV * dt); moveBody(L); return; }
+  if (L.comboT > 0) L.comboT -= dt; if (L.grabCd > 0) L.grabCd -= dt; if (L.flipT > 0) L.flipT = Math.max(0, L.flipT - dt);
+  if (L.dead) { L.deadT += dt; L.flipT = 0; L.vx *= 0.9; L.vz *= 0.9; L.vy = Math.max(-MAXFALL, L.vy - GRAV * dt); moveBody(L); return; }
   L.px = L.x; L.pz = L.z;
   if (L.hang) { hang(L, I); return; }
 
@@ -591,7 +591,7 @@ function tickLisa(L, I) {
   if (I.jumpP) L.jbuf = 0.13;
   if (I.atkP) L.abuf = 0.14;
   if (L.onGround) {
-    L.coy = 0.1; L.air = 1; L.gy = L.y;
+    L.coy = 0.1; L.air = 1; L.gy = L.y; L.flipT = 0;
     if (block(Math.floor(L.x), Math.floor(L.y + 0.25), Math.floor(L.z)) !== SPIKE) {
       L.safeX = L.x; L.safeY = L.y; L.safeZ = L.z;
     }
@@ -599,8 +599,8 @@ function tickLisa(L, I) {
   if (L.jbuf > 0 && L.stun <= 0) {
     if (L.coy > 0) { L.vy = JUMP; L.coy = 0; L.jbuf = 0; L.cut = false; L.dashT = 0; sfx("jump"); }
     else if (L.air > 0) {
-      L.air = 0; L.vy = JUMP2; L.jbuf = 0; L.cut = false; L.dashT = 0;
-      G.fx.burst(L.x, L.y, L.z, 6, 3, 0.35, 0.12, 0.6, 0.5, 1); sfx("jump2");
+      L.air = 0; L.vy = JUMP2; L.jbuf = 0; L.cut = false; L.dashT = 0; L.flipT = 0.52;
+      G.fx.burst(L.x, L.y + 0.3, L.z, 9, 4, 0.38, 0.13, 0.8, 0.55, 1); sfx("jump2");
     }
   }
   if (!I.jump && L.vy > 5 && !L.cut) { L.vy *= 0.5; L.cut = true; }
@@ -648,7 +648,7 @@ function grab(L) {
     if (!solidV(bx, ty, bz) || solidV(bx, ty + 1, bz)) continue;
     const top = ty + 1;
     if (top - L.gy > 4.4 || hits(L, L.x + dx * 0.8, top, L.z + dz * 0.8) || hits(L, L.x, top - REACH, L.z)) return;
-    L.hang = 1; L.hangT = 0; L.hangY = top; L.hangX = L.x; L.hangZ = L.z; L.y = top - REACH;
+    L.hang = 1; L.hangT = 0; L.hangY = top; L.hangX = L.x; L.hangZ = L.z; L.y = top - REACH; L.flipT = 0;
     L.vx = L.vy = L.vz = 0; L.dir = Math.atan2(dx, dz); L.air = 1; L.atkT = 0; L.onGround = false; sfx("land");
     return;
   }

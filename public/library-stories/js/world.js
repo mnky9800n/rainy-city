@@ -8,15 +8,16 @@ import { THREE, T, Geo, makeMat, rainTex, LIT, rng, tileOf, part } from "./gfx.j
 
 export const EMPTY = 0, WALL = 1, BOOK = 2, ONEWAY = 3, SPIKE = 4;
 const BRICK = 5, STONE = 6, PLASTER = 7, EVIL = 8, METAL = 9, CARPET = 10, PARQUET = 11, CONCRETE = 12, TILES = 13, CEIL = 14, PANEL = 16, FLESH = 17;
-export const STEP1 = 18, STEP2 = 19, SLAB = 20, RAIL = 21;
+export const STEP1 = 18, STEP2 = 19, SLAB = 20, RAIL = 21, TABLE = 22;
 export const isSolid = (c) => c !== EMPTY && c !== ONEWAY && c !== SPIKE;
-export const isFullBlock = (c) => isSolid(c) && c !== STEP1 && c !== STEP2 && c !== SLAB && c !== RAIL;
+export const isFullBlock = (c) => isSolid(c) && c !== STEP1 && c !== STEP2 && c !== SLAB && c !== RAIL && c !== TABLE;
 export function blockTop(c) {
   if (c === EMPTY || c === SPIKE) return 0;
   if (c === STEP1) return 1 / 3;
   if (c === STEP2) return 2 / 3;
   if (c === SLAB) return 0.5;
   if (c === RAIL) return 0.92;
+  if (c === TABLE) return 1.06;
   return 1;
 }
 
@@ -193,8 +194,8 @@ function plan(rows, things, o) {
       } else if (ch === "%") {
         m.r(X, f, 2, 2, PANEL, Z, Z + 2).r(X + 2, f, 1, 1, PANEL, Z + 1, Z + 2);
       } else if (ch === "+") {
-        // Real reading table: walkable tabletop + legs + open book + warm desk lamp
-        m.r(X, f, 3, 1, ONEWAY, Z, Z + 3);
+        // Real reading table: solid against horizontal clipping, jumpable on top
+        m.r(X, f, 3, 1, TABLE, Z, Z + 3);
         m.props.push({ t: "table", x: X, y: f, z: Z });
       } else if (ch === "$") {
         // Card catalog cabinet (uses T.catalog!)
@@ -576,6 +577,10 @@ export function buildLevel(L) {
     if (c === ONEWAY) {
       const same = (dx, dz) => inside(x + dx, y, z + dz) && vox(x + dx, y, z + dz) === ONEWAY;
       g.box(x, y + 0.8, z, x + 1, y + 1, z + 1, { cell: T.wood, col: shade(1), skip: (same(-1, 0) ? "l" : "") + (same(1, 0) ? "r" : "") + (same(0, 1) ? "f" : "") + (same(0, -1) ? "b" : "") });
+    } else if (c === TABLE) {
+      // Tabletop slab drawn cleanly while legs + books + lamp are baked by the table prop.
+      const same = (dx, dz) => inside(x + dx, y, z + dz) && vox(x + dx, y, z + dz) === TABLE;
+      g.box(x, y + 0.86, z, x + 1, y + 1.06, z + 1, { cell: T.wood, col: shade(1), skip: (same(-1, 0) ? "l" : "") + (same(1, 0) ? "r" : "") + (same(0, 1) ? "f" : "") + (same(0, -1) ? "b" : "") });
     } else if (c === STEP1 || c === STEP2 || c === SLAB) {
       const top = y + blockTop(c);
       const cell = c === SLAB ? T.wood : (L.theme === "drowned" || L.theme === "grown" || L.theme === "roof" ? T.stone : T.parquet);
@@ -694,15 +699,14 @@ export function buildLevel(L) {
     } else if (pr.t === "shelfCap") {
       g.box(pr.x - 0.08, pr.y, pr.z - 0.08, pr.x + pr.w + 0.08, pr.y + 0.16, pr.z + pr.d + 0.08, { cell: T.wood, col: shade(0.9) });
     } else if (pr.t === "table") {
-      // Four legs + open books + green banker's lamp on the reading table
+      // Four legs + open books + green banker's lamp sitting flush on the 1.06 tabletop
       const y = pr.y;
-      for (const lx of [0.15, 2.7]) for (const lz of [0.15, 2.7]) g.box(pr.x + lx, y, pr.z + lz, pr.x + lx + 0.15, y + 0.82, pr.z + lz + 0.15, { cell: T.wood, col: shade(0.8) });
-      g.box(pr.x + 0.5, y + 1.0, pr.z + 0.6, pr.x + 1.0, y + 1.14, pr.z + 1.25, { cell: T.book, col: shade(1) });
-      g.box(pr.x + 2.0, y + 1.0, pr.z + 1.7, pr.x + 2.45, y + 1.12, pr.z + 2.25, { cell: T.paper, col: shade(0.95) });
-      // Brass base + green glass shade
-      g.box(pr.x + 1.4, y + 1.0, pr.z + 1.4, pr.x + 1.6, y + 1.38, pr.z + 1.6, { col: [0.55, 0.45, 0.18] });
-      g.box(pr.x + 1.25, y + 1.35, pr.z + 1.32, pr.x + 1.75, y + 1.56, pr.z + 1.68, { col: [0.22, 0.85, 0.38], emi: 0.9, taper: 0.7 });
-      f.card(pr.x + 1.5, y + 1.05, pr.z + 1.5, 1.4, 1.4, T.glow, [0.18, 0.55, 0.22], 1);
+      for (const lx of [0.15, 2.7]) for (const lz of [0.15, 2.7]) g.box(pr.x + lx, y, pr.z + lz, pr.x + lx + 0.15, y + 0.88, pr.z + lz + 0.15, { cell: T.wood, col: shade(0.8) });
+      g.box(pr.x + 0.5, y + 1.06, pr.z + 0.6, pr.x + 1.0, y + 1.2, pr.z + 1.25, { cell: T.book, col: shade(1) });
+      g.box(pr.x + 2.0, y + 1.06, pr.z + 1.7, pr.x + 2.45, y + 1.18, pr.z + 2.25, { cell: T.paper, col: shade(0.95) });
+      g.box(pr.x + 1.4, y + 1.06, pr.z + 1.4, pr.x + 1.6, y + 1.44, pr.z + 1.6, { col: [0.55, 0.45, 0.18] });
+      g.box(pr.x + 1.25, y + 1.41, pr.z + 1.32, pr.x + 1.75, y + 1.62, pr.z + 1.68, { col: [0.22, 0.85, 0.38], emi: 0.9, taper: 0.7 });
+      f.card(pr.x + 1.5, y + 1.12, pr.z + 1.5, 1.4, 1.4, T.glow, [0.18, 0.55, 0.22], 1);
     } else if (pr.t === "catalog") {
       // Card catalog cabinet with front/back drawer grids from T.catalog
       g.box(pr.x - 0.04, pr.y, pr.z - 0.04, pr.x + 3.04, pr.y + 0.2, pr.z + 1.04, { cell: T.wood, col: shade(0.75) });

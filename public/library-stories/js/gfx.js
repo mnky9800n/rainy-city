@@ -158,7 +158,7 @@ export const shared = {
 const VERT = `
 uniform vec2 uRes; uniform vec3 uAmb; uniform vec2 uFog; uniform float uFlash; uniform float uTime;
 uniform vec3 uLPos[${MAXL}]; uniform vec3 uLCol[${MAXL}]; uniform float uLRad[${MAXL}];
-uniform vec3 uTint; uniform vec2 uScroll; uniform vec3 uFall;
+uniform vec3 uTint; uniform vec2 uScroll; uniform vec3 uFall; uniform vec3 uRim;
 attribute vec4 col;
 varying vec3 vCol; varying vec3 vUvw; varying float vFog;
 void main() {
@@ -177,6 +177,11 @@ void main() {
     float dist = length(d);
     float a = max(0.0, 1.0 - dist / uLRad[i]);
     l += uLCol[i] * a * a * (0.3 + 0.7 * max(dot(n, d / max(dist, 0.001)), 0.0));
+  }
+  if (uRim.r + uRim.g + uRim.b > 0.001) {
+    vec3 vd = normalize(cameraPosition - wp.xyz);
+    float rim = pow(clamp(1.0 - abs(dot(n, vd)), 0.0, 1.0), 1.85);
+    l = max(l, vec3(0.46, 0.40, 0.44)) + uRim * rim;
   }
   vCol = col.rgb * mix(l, vec3(1.0), col.a) * uTint;
 #endif
@@ -220,6 +225,7 @@ export function makeMat(o = {}) {
       uMap: o.map ? { value: o.map } : shared.uMap,
       uTint: { value: new THREE.Color(1, 1, 1) },
       uAdd: { value: new THREE.Color(0, 0, 0) },
+      uRim: { value: o.rim ? new THREE.Color(o.rim[0], o.rim[1], o.rim[2]) : new THREE.Color(0, 0, 0) },
       uScroll: { value: new THREE.Vector2(o.scroll ? o.scroll[0] : 0, o.scroll ? o.scroll[1] : 0) },
       uFall: { value: new THREE.Vector3(o.fall ? o.fall[0] : 0, o.fall ? o.fall[1] : 1, o.fall ? o.fall[2] : 0) },
     },
@@ -648,11 +654,15 @@ export class Cloth {
   reset() { this.fresh = true; }
   // Moves the whole cloth at once, so a teleport does not tear it.
   shift(dx, dy, dz) { for (let o = 0; o < this.pos.length; o += 3) { this.pos[o] += dx; this.pos[o + 1] += dy; this.pos[o + 2] += dz; this.prev[o] += dx; this.prev[o + 1] += dy; this.prev[o + 2] += dz; } }
-  update(dt, wind = 0) {
+  // capsules: optional array of [ax, ay, az, bx, by, bz, rad] segments in world space
+  // that push cloth vertices outward so limbs never clip through skirts.
+  // flare: 0..1 radial outward billow (used during aerial flips).
+  update(dt, wind = 0, capsules = null, flare = 0) {
     this.targets();
     const { pos, prev, tgt, cols, rows } = this;
     if (this.fresh) { pos.set(tgt); prev.set(tgt); this.fresh = false; }
-    const k = Math.min(1, this.stiff * dt * 60), damp = 0.9, g = 9 * dt * dt, maxLen = this.len * 1.2;
+    const k = Math.min(1, this.stiff * dt * 60), damp = 0.88, g = 9 * dt * dt, maxLen = this.len * 1.22;
+    _a.setFromMatrixPosition(this.anchor.matrixWorld);
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const o = (j * cols + i) * 3;
       if (j === 0) { for (let a = 0; a < 3; a++) { prev[o + a] = pos[o + a] = tgt[o + a]; } continue; }
@@ -664,15 +674,41 @@ export class Cloth {
         nx += (tgt[o + a] - nx) * k * (1.25 - 0.5 * loose);
         prev[o + a] = cur; pos[o + a] = nx;
       }
+      if (flare > 0.01) {
+        const rx = pos[o] - _a.x, rz = pos[o + 2] - _a.z, rl = Math.hypot(rx, rz) || 1;
+        const push = flare * loose * 0.24;
+        pos[o] += (rx / rl) * push;
+        pos[o + 1] += flare * loose * 0.14;
+        pos[o + 2] += (rz / rl) * push;
+      }
+      if (capsules) {
+        for (let c = 0; c < capsules.length; c++) {
+          const cap = capsules[c];
+          const abx = cap[3] - cap[0], aby = cap[4] - cap[1], abz = cap[5] - cap[2];
+          const ab2 = abx * abx + aby * aby + abz * abz || 1;
+          let t = ((pos[o] - cap[0]) * abx + (pos[o + 1] - cap[1]) * aby + (pos[o + 2] - cap[2]) * abz) / ab2;
+          if (t < 0) t = 0; else if (t > 1) t = 1;
+          const cx = cap[0] + abx * t, cy = cap[1] + aby * t, cz = cap[2] + abz * t;
+          const dx = pos[o] - cx, dy = pos[o + 1] - cy, dz = pos[o + 2] - cz;
+          const dist = Math.hypot(dx, dy, dz), rad = cap[6];
+          if (dist < rad) {
+            const nx = dist > 1e-4 ? dx / dist : (pos[o] - _a.x >= 0 ? 1 : -1);
+            const ny = dist > 1e-4 ? dy / dist : 0;
+            const nz = dist > 1e-4 ? dz / dist : (pos[o + 2] - _a.z >= 0 ? 1 : -1);
+            const tx = cx + nx * rad, ty = cy + ny * rad, tz = cz + nz * rad;
+            // Shift prev with the collision projection so contact does not inject explosive Verlet velocity.
+            prev[o] += (tx - pos[o]) * 0.85; prev[o + 1] += (ty - pos[o + 1]) * 0.85; prev[o + 2] += (tz - pos[o + 2]) * 0.85;
+            pos[o] = tx; pos[o + 1] = ty; pos[o + 2] = tz;
+          }
+        }
+      }
       // Never stretch away from the point above.
       const dx = pos[o] - pos[up], dy = pos[o + 1] - pos[up + 1], dz = pos[o + 2] - pos[up + 2];
       const d = Math.hypot(dx, dy, dz);
       if (d > maxLen) { const s = maxLen / d; pos[o] = pos[up] + dx * s; pos[o + 1] = pos[up + 1] + dy * s; pos[o + 2] = pos[up + 2] + dz * s; }
-      // A teleport (respawn, rewind) would otherwise leave a streak across the room.
-      if (Math.abs(pos[o] - tgt[o]) + Math.abs(pos[o + 1] - tgt[o + 1]) + Math.abs(pos[o + 2] - tgt[o + 2]) > 1.5) { for (let a = 0; a < 3; a++) prev[o + a] = pos[o + a] = tgt[o + a]; }
+      if (Math.abs(pos[o] - tgt[o]) + Math.abs(pos[o + 1] - tgt[o + 1]) + Math.abs(pos[o + 2] - tgt[o + 2]) > 1.8) { for (let a = 0; a < 3; a++) prev[o + a] = pos[o + a] = tgt[o + a]; }
     }
     const P = this.mesh.geometry.attributes.position, N = this.mesh.geometry.attributes.normal;
-    _a.setFromMatrixPosition(this.anchor.matrixWorld);
     for (let j = 0; j < rows; j++) for (let i = 0; i < this.vc; i++) {
       const o = (j * cols + (i % cols)) * 3, q = (j * this.vc + i) * 3;
       P.array[q] = pos[o]; P.array[q + 1] = pos[o + 1]; P.array[q + 2] = pos[o + 2];

@@ -7,6 +7,7 @@ import { audioStart, sfx, setMuted, isMuted, setMood } from "./audio.js";
 import { PUZZLES, openPuzzle, puzzleClick, puzzleKey } from "./puzzles.js";
 import { LEVELS, SPELLS } from "./world.js";
 import { tr, fmt, setLang, savedLang } from "./i18n.js";
+import { startIntro, stepIntro, advanceIntro, finishIntro, seekIntro } from "./intro.js";
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage"), pz = $("pz");
@@ -39,7 +40,7 @@ function clearAll() { I.left = I.right = I.up = I.down = I.camL = I.camR = I.jum
 function show(id, on) { $(id).hidden = !on; }
 function setState(s) {
   state = s;
-  show("lang", s === "lang"); show("title", s === "title"); show("story", s === "story");
+  show("lang", s === "lang"); show("title", s === "title"); show("story", s === "story"); show("cine", s === "intro");
   show("pause", s === "pause"); show("saves", s === "saves"); show("end", s === "end");
   show("dialog", s === "dialog"); show("pz", s === "puzzle"); show("pzbar", s === "puzzle");
   show("hud", s === "play" || s === "dialog" || s === "pause");
@@ -51,8 +52,10 @@ function setState(s) {
 function begin(fresh) {
   audioStart();
   const s = loadSave();
-  if (fresh || !s) { storyAt = 0; $("story-p").textContent = tr(STORY[0]); setState("story"); }
-  else { continueGame(s); setState("play"); }
+  if (fresh || !s) {
+    setState("intro");
+    startIntro(() => setState("play"));
+  } else { continueGame(s); setState("play"); }
 }
 function storyNext() {
   if (++storyAt < STORY.length) { $("story-p").textContent = tr(STORY[storyAt]); sfx("click"); }
@@ -204,6 +207,7 @@ addEventListener("keydown", (ev) => {
     else if (KEY[c]) press(KEY[c]);
   } else if (state === "lang") { if (c === "Digit1" || c === "KeyE") chooseLang("en"); else if (c === "Digit2" || c === "KeyR") chooseLang("ru"); }
   else if (state === "title") { if (c === "Enter" || c === "Space") begin(false); else if (c === "KeyN") begin(true); }
+  else if (state === "intro") { if (c === "Escape" || c === "Enter") finishIntro(); else if (c === "Space") advanceIntro(); }
   else if (state === "story") { if (c === "Enter" || c === "Space") storyNext(); }
   else if (state === "dialog") { if (c === "Enter" || c === "Space" || c === "KeyF" || c === "Escape" || c === "KeyX") setState("play"); }
   else if (state === "puzzle") puzzleKey(c);
@@ -221,6 +225,7 @@ $("b-resume").onclick = () => setState("play");
 $("b-quit").onclick = $("b-again").onclick = toTitle;
 $("dialog").onclick = () => state === "dialog" && setState("play");
 $("story").onclick = () => state === "story" && storyNext();
+$("cine").onclick = () => state === "intro" && advanceIntro();
 pz.addEventListener("pointerdown", (ev) => {
   const r = pz.getBoundingClientRect();
   puzzleClick((ev.clientX - r.left) / r.width * 384, (ev.clientY - r.top) / r.height * 216);
@@ -323,6 +328,17 @@ function drawHud() {
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (state === "intro") {
+    const info = stepIntro(dt);
+    if (info) {
+      $("cine-sub").textContent = info.sub;
+      $("cine-fade").style.opacity = info.fade.toFixed(2);
+      $("cine-top").style.transform = `scaleY(${info.bars.toFixed(3)})`;
+      $("cine-bot").style.transform = `scaleY(${info.bars.toFixed(3)})`;
+    }
+    renderer.render(G.scene, G.cam);
+    return;
+  }
   if (state === "title" || state === "story" || !G.lisa) return;
   if (state === "play") {
     I.mx = (I.right ? 1 : 0) - (I.left ? 1 : 0); I.mz = (I.up ? 1 : 0) - (I.down ? 1 : 0);
@@ -367,6 +383,7 @@ function boot() {
   window.hex = {
     G, I, press, release, tick, puzzleClick, state: () => state,
     save: { saveToSlot, captureSaveState, applySaveState, encodeSaveCode, decodeSaveCode, listSlots, deleteSlot },
+    intro: { start: () => { setState("intro"); startIntro(() => setState("play")); }, seek: seekIntro, finish: finishIntro },
   };
   requestAnimationFrame((t) => { last = t; loop(t); });
 }

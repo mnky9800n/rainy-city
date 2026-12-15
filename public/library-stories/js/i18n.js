@@ -29,7 +29,7 @@ const RU = {
   "Enter to start · M mutes the sound": "Enter: начать · M: выключить звук",
   "← back to Rainy City": "← назад в Дождливый город",
   "Language": "Язык",
-  "Enter": "Enter", "PAUSED": "ПАУЗА", "Back to it": "Вернуться", "Title screen": "В главное меню",
+  "Enter": "Enter", "Enter: skip": "Enter: пропустить", "PAUSED": "ПАУЗА", "Back to it": "Вернуться", "Title screen": "В главное меню",
   "Esc: step back": "Esc: отойти", "R: turn it back": "R: повернуть время назад",
   "JUMP": "ПРЫЖОК", "HIT": "УДАР", "DASH": "РЫВОК", "CAST": "ЧАРЫ", "USE": "ВЗЯТЬ", "CLOAK": "ПЛАЩ", "BACK": "НАЗАД",
   "MEPHISTOPHELES": "МЕФИСТОФЕЛЬ",
@@ -55,6 +55,12 @@ const RU = {
   // the story
   "Rainy City Public Library, after closing. It is raining, the way it has been since the first day.":
     "Публичная библиотека Дождливого города, после закрытия. Идёт дождь, как идёт с самого первого дня.",
+  "The Followers of Baal came back tonight, and brought what they pray to. They took the three things Lisa was sworn to keep.":
+    "Сегодня ночью последователи Ваала вернулись и привели того, кому молятся. Они забрали три вещи, которые Лиза поклялась хранить.",
+  "Lisa got one hex off before they reached the vault. Every way out is sealed. Nothing leaves, and that includes her.":
+    "Лиза успела наложить одно заклятие, прежде чем они добрались до хранилища. Все выходы запечатаны. Никто не уйдёт, и она тоже.",
+  "Her white Monsters are locked up behind her puzzles. She has a library book and good shoes. That will have to do.":
+    "Её белые «Монстры» заперты за головоломками. У неё есть библиотечная книга и хорошие туфли. Придётся обойтись этим.",
   "The Followers of Baal came back tonight, and this time they brought what they pray to.\n\nThey took the three things Lisa was sworn to keep: the charm of the apocrypha, the book of magic spells and the cloak of darkness.":
     "Сегодня ночью последователи Ваала вернулись, и на этот раз привели с собой того, кому молятся.\n\nОни забрали три вещи, которые Лиза поклялась хранить: амулет апокрифов, книгу заклинаний и плащ тьмы.",
   "Lisa got one hex off before they reached the vault. Every way out of the building is sealed. Nothing leaves, and that includes her.":
