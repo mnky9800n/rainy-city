@@ -7,7 +7,7 @@ import { tr } from "./i18n.js";
 import * as THREE from "../vendor/three.module.min.js";
 export { THREE };
 
-export const RW = 384, RH = 216;
+export const RW = 640, RH = 360;
 const CELL = 64, ATLAS = 1024, MAXL = 6;
 
 export function rng(seed) {
@@ -180,7 +180,7 @@ void main() {
   }
   if (uRim.r + uRim.g + uRim.b > 0.001) {
     vec3 vd = normalize(cameraPosition - wp.xyz);
-    float rim = pow(clamp(1.0 - abs(dot(n, vd)), 0.0, 1.0), 1.85);
+    float rim = pow(max(0.0001, clamp(1.0 - abs(dot(n, vd)), 0.0, 1.0)), 1.85);
     l = max(l, vec3(0.46, 0.40, 0.44)) + uRim * rim;
   }
   vCol = col.rgb * mix(l, vec3(1.0), col.a) * uTint;
@@ -615,14 +615,15 @@ export class SpellFX {
 // Hair, skirt and cloak. Each point is pulled toward where it would hang if
 // the body were still, so it trails behind a jump or a turn and then settles.
 // rest(c, r, out) gives that still position in the anchor's own space.
+// Cloth mesh: supports either atlas cells (cell) or custom UV rect [u0, u1, v0, v1] (uvRect).
 const _v = new THREE.Vector3(), _a = new THREE.Vector3();
 export class Cloth {
-  constructor({ cols, rows, ring, anchor, rest, cell, col, stiff, len, mat }) {
+  constructor({ cols, rows, ring, anchor, rest, cell, uv, col, stiff, len, mat }) {
     Object.assign(this, { cols, rows, ring, anchor, rest, stiff, len });
     const n = cols * rows;
     this.pos = new Float32Array(n * 3); this.prev = new Float32Array(n * 3); this.tgt = new Float32Array(n * 3);
     const vc = ring ? cols + 1 : cols;
-    const r = uvRect(cell, [0, 0, 0, 0]);
+    const r = uv || uvRect(cell || T.white, [0, 0, 0, 0]);
     const p = [], u = [], c = [], idx = [];
     for (let j = 0; j < rows; j++) for (let i = 0; i < vc; i++) {
       p.push(0, 0, 0);

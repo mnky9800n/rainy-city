@@ -238,9 +238,9 @@ for (const b of document.querySelectorAll("#touch b")) {
   for (const up of ["pointerup", "pointercancel"]) b.addEventListener(up, () => release(k));
 }
 
-// Fill the viewport cleanly at 16:9 while keeping crisp pixelated scaling.
+// Keep HUD/UI layout on the 384x216 (48em x 27em) coordinate grid while the 3D WebGL canvas renders at crisp 640x360.
 function fit() {
-  const s = Math.min(innerWidth / RW, innerHeight / RH);
+  const s = Math.min(innerWidth / 384, innerHeight / 216);
   stage.style.fontSize = s * 8 + "px";
 }
 addEventListener("resize", fit);
@@ -327,7 +327,7 @@ function drawHud() {
 
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
   if (state === "intro") {
     const info = stepIntro(dt);
     if (info) {
