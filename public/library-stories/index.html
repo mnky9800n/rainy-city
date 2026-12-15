@@ -24,7 +24,7 @@ body { display: flex; align-items: center; justify-content: center; font-family:
    to eight screen pixels per game pixel times the scale. One game pixel is
    0.125em. */
 #stage { position: relative; width: 48em; height: 27em; overflow: hidden; background: #000; font-size: 16px; }
-#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: auto; display: block; }
 [hidden] { display: none !important; }
 /* Neither of the city's fonts has Cyrillic, so Russian gets a pixel face that does. */
 #stage.ru, #stage.ru * { font-family: "PixelRu", "Geneva", sans-serif !important; }
@@ -122,7 +122,7 @@ a { color: var(--magic); }
 </head>
 <body>
 <div id="stage">
-  <canvas id="gl" width="640" height="360"></canvas>
+  <canvas id="gl" width="960" height="540"></canvas>
   <canvas id="pz" width="384" height="216" hidden></canvas>
   <div id="rew"></div>
 

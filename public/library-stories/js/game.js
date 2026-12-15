@@ -1177,7 +1177,7 @@ function moveCamera(dt) {
   pivot.x += G.camShift[0]; pivot.y += G.camShift[1]; pivot.z += G.camShift[2];
   if (G.camShift[0] || G.camShift[2]) G.lisaView.shift(G.camShift[0], G.camShift[1], G.camShift[2]);
   G.camShift[0] = G.camShift[1] = G.camShift[2] = 0;
-  const want = G.sky ? 7.2 : 5.4, ty = L.y + 1.5;
+  const want = G.sky ? 6.4 : 4.55, ty = L.y + 1.56;
   if (G.camFresh) { pivot.set(L.x, ty, L.z); lead[0] = lead[1] = 0; G.cdist = want; G.camFresh = false; }
   else {
     const kx = Math.min(1, dt * 14), kl = Math.min(1, dt * 3);

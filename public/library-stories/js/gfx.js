@@ -7,7 +7,7 @@ import { tr } from "./i18n.js";
 import * as THREE from "../vendor/three.module.min.js";
 export { THREE };
 
-export const RW = 640, RH = 360;
+export const RW = 960, RH = 540;
 const CELL = 64, ATLAS = 1024, MAXL = 6;
 
 export function rng(seed) {
@@ -145,7 +145,7 @@ const v3s = (n) => Array.from({ length: n }, () => new THREE.Vector3());
 export const shared = {
   uMap: { value: null },
   uTime: { value: 0 },
-  uRes: { value: new THREE.Vector2(RW, RH) },
+  uRes: { value: new THREE.Vector2(480, 270) },
   uAmb: { value: new THREE.Color(0.3, 0.3, 0.4) },
   uFogCol: { value: new THREE.Color(0.02, 0.02, 0.06) },
   uFog: { value: new THREE.Vector2(14, 40) },
@@ -225,29 +225,40 @@ void main() {
   vec3 n = normalize(vNorm);
   if (!gl_FrontFacing) n = -n;
   vec3 vd = normalize(vView);
-  vec3 l = uAmb + uFlash * vec3(0.48, 0.54, 0.78)
-    + vec3(0.14, 0.13, 0.18) * (0.5 + 0.5 * n.y)
-    + vec3(0.10, 0.09, 0.13) * max(dot(n, vd), 0.0);
-  vec3 sp = vec3(0.0);
-  vec3 keyDir = normalize(vec3(0.35, 0.78, 0.52));
+  float ndv = max(dot(n, vd), 0.0);
+  // Balanced Tekken 5 studio lighting with warm skin subsurface wrap and filmic highlight rolloff
+  vec3 keyDir = normalize(vec3(0.42, 0.68, 0.60));
+  float keyRaw = dot(n, keyDir);
+  float keyWrap = max(0.0, (keyRaw + 0.30) / 1.30);
+  float sss = pow(max(0.0001, 1.0 - abs(keyRaw)), 2.4) * 0.16;
+  vec3 l = uAmb * 0.55 + uFlash * vec3(0.32, 0.38, 0.56)
+    + vec3(0.18, 0.16, 0.21) * (0.45 + 0.55 * n.y)
+    + vec3(0.38, 0.33, 0.34) * keyWrap
+    + vec3(0.24, 0.10, 0.08) * sss
+    + vec3(0.06, 0.05, 0.08) * ndv;
   vec3 keyH = normalize(keyDir + vd);
-  sp += vec3(0.28, 0.24, 0.32) * pow(max(0.0001, dot(n, keyH)), uSpec.y) * uSpec.x;
+  float specBroad = pow(max(0.0001, dot(n, keyH)), max(8.0, uSpec.y * 0.38)) * uSpec.x * 0.32;
+  float specSharp = pow(max(0.0001, dot(n, keyH)), uSpec.y) * uSpec.x * 0.65;
+  vec3 sp = vec3(0.38, 0.34, 0.42) * (specBroad + specSharp);
   for (int i = 0; i < ${MAXL}; i++) {
     vec3 d = uLPos[i] - vWPos;
     float dist = length(d);
     float a = max(0.0, 1.0 - dist / uLRad[i]);
     if (a > 0.001) {
       vec3 ld = d / max(dist, 0.001);
-      float ndl = max(dot(n, ld), 0.0);
-      l += uLCol[i] * a * a * (0.34 + 0.66 * ndl);
+      float ndl = max(0.0, (dot(n, ld) + 0.24) / 1.24);
+      l += uLCol[i] * a * a * (0.18 + 0.48 * ndl);
       vec3 h = normalize(ld + vd);
-      sp += uLCol[i] * a * a * pow(max(0.0001, dot(n, h)), uSpec.y) * uSpec.x;
+      sp += uLCol[i] * a * a * pow(max(0.0001, dot(n, h)), uSpec.y) * uSpec.x * 0.45;
     }
   }
-  float rim = pow(max(0.0001, clamp(1.0 - max(dot(n, vd), 0.0), 0.0, 1.0)), 2.2);
-  l = max(l, vec3(0.50, 0.44, 0.48)) + uRim * rim;
+  float rim = pow(max(0.0001, clamp(1.0 - ndv, 0.0, 1.0)), 2.6);
+  l = max(l, vec3(0.42, 0.37, 0.40)) + uRim * rim * 0.55;
   vec3 lit = mix(l, vec3(1.0), vEmi);
-  vec3 c = mix(t.rgb * vCol * lit + sp + uAdd, uFogCol, vFog);
+  vec3 raw = t.rgb * vCol * lit + sp + uAdd;
+  // Soft filmic shoulder keeps fair skin tones, freckles, and facial shading rich without blowing out to white
+  vec3 tone = raw / (raw + vec3(0.55)) * 1.48;
+  vec3 c = mix(tone, uFogCol, vFog);
   gl_FragColor = vec4(c, 1.0);
 #else
   vec4 t = texture2D(uMap, vUvw.xy / vUvw.z);
@@ -809,7 +820,7 @@ export class Cloth {
 }
 
 export function makeRenderer(canvas) {
-  const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   // The shader writes display colours directly, so the clear colour must not be converted either.
   r.outputColorSpace = THREE.LinearSRGBColorSpace;
   r.setPixelRatio(1);
