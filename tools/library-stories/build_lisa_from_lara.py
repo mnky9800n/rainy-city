@@ -48,7 +48,7 @@ SCALE = 1.82 / 7.93
 PARTS = [
     ("pelvis", "M000",     (0.00, 4.46,  0.00), 2, "largest"),
     ("torso",  "M007",     (0.00, 5.06,  0.00), 2, "torso"),
-    ("head",   "M014",     (0.00, 6.86,  0.00), 2, "head"),
+    ("head",   "M014",     (0.00, 6.86,  0.00), 3, "head"),
     ("thighL", "M004",     (-0.41, 4.22, 0.01), 2, "largest"),
     ("thighR", "M001.002", ( 0.41, 4.22, 0.01), 2, "largest"),
     ("calfL",  "M005",     (-0.36, 2.39, -0.04), 2, "largest"),
@@ -348,6 +348,88 @@ def sculpt_round_torso_bust(local_v, tris):
             local_v[i][2] = z + (az - z) * w
 
 
+def sculpt_pretty_head(local_v, tris):
+    """Post-3x-subdivision delicate anatomical facial sculpting on Lara's high-res head
+    matching the real model's sleek heart-shaped jawline, cute upturned nose, orbital sockets,
+    and plump natural lip pillows."""
+    for v in local_v:
+        x, y, z = v
+        ax = abs(x)
+        if z > 0.005:
+            # 1. Sleek feminine heart-shaped chin & cleanly tucked mandibular jawline (uploaded_media_1 & 3!)
+            if y < 0.076:
+                jaw_w = 1.0 - smoothstep(0.006, 0.076, y)
+                x *= (1.0 - 0.145 * jaw_w)
+                # Subtle side-jaw taper below cheekbones so 3/4 view has a crisp feminine V-line
+                side_j = smoothstep(0.022, 0.056, ax) * (1.0 - smoothstep(0.025, 0.072, y))
+                z -= side_j * 0.0045
+                # Delicate feminine chin point & soft mentolabial hollow below lower lip
+                chin_tip = math.exp(-((x / 0.020) ** 2)) * math.exp(-(((y - 0.017) / 0.014) ** 2))
+                mento = math.exp(-((x / 0.024) ** 2)) * math.exp(-(((y - 0.033) / 0.0085) ** 2))
+                z += chin_tip * 0.0052 - mento * 0.0042
+
+            # 1b. Cleanly tuck submental under-chin & upper throat upward/inward (eliminates soft double-chin bulge!)
+            if y < 0.024 and z > -0.005:
+                sub_y = 1.0 - smoothstep(-0.008, 0.024, y)
+                sub_z = 1.0 - smoothstep(0.048, 0.088, z)
+                sub_m = sub_y * sub_z
+                y += sub_m * 0.0075
+                z -= sub_m * 0.0065
+
+            # 2. Delicate rounded upper & lower lip pillows + crisp subtle parting crease
+            lip_x = math.exp(-((x / 0.022) ** 2))
+            if 0.034 < y < 0.068 and lip_x > 0.02:
+                lo_lip = math.exp(-(((y - 0.044) / 0.0065) ** 2))
+                up_lip = math.exp(-(((y - 0.055) / 0.0058) ** 2))
+                crease = math.exp(-(((y - 0.0495) / 0.0028) ** 2))
+                bow = math.exp(-(((ax - 0.0055) / 0.0055) ** 2)) * up_lip
+                z += lip_x * (lo_lip * 0.0060 + up_lip * 0.0052 + bow * 0.0014 - crease * 0.0034)
+
+            # 3. Cute slightly upturned feminine nose tip, slender bridge & soft nostril wings
+            if 0.064 < y < 0.125 and ax < 0.028:
+                tip = math.exp(-((x / 0.0085) ** 2)) * math.exp(-(((y - 0.079) / 0.009) ** 2))
+                bridge = math.exp(-((x / 0.0075) ** 2)) * smoothstep(0.075, 0.095, y) * (1.0 - smoothstep(0.112, 0.124, y))
+                ala = math.exp(-(((ax - 0.0135) / 0.0055) ** 2)) * math.exp(-(((y - 0.075) / 0.0065) ** 2))
+                z += tip * 0.0065 + bridge * 0.0032 + ala * 0.0030
+                y += tip * 0.0016  # subtle cute upturned nose tip!
+
+            # 4. Soft recessed orbital eye sockets + subtle brow ridge + youthful cheek fullness
+            if 0.072 < y < 0.145:
+                sock = math.exp(-(((ax - 0.032) / 0.017) ** 2)) * math.exp(-(((y - 0.114) / 0.012) ** 2))
+                globe = math.exp(-(((ax - 0.032) / 0.009) ** 2)) * math.exp(-(((y - 0.114) / 0.007) ** 2))
+                brow = math.exp(-(((ax - 0.032) / 0.024) ** 2)) * math.exp(-(((y - 0.131) / 0.008) ** 2))
+                cheek = math.exp(-(((ax - 0.044) / 0.020) ** 2)) * math.exp(-(((y - 0.090) / 0.016) ** 2))
+                z += -sock * 0.0054 + globe * 0.0024 + brow * 0.0032 + cheek * 0.0044
+
+        # 5. Tuck upper scalp slightly inward so skull NEVER clips through the 3D hair crown dome
+        if y > 0.165:
+            t_sc = smoothstep(0.165, 0.215, y)
+            x *= (1.0 - 0.075 * t_sc)
+            z *= (1.0 - 0.075 * t_sc)
+
+        v[0], v[1], v[2] = x, y, z
+
+    # Silky 1-pass tangential Laplacian polish across the face for porcelain-smooth shading
+    adj = collections.defaultdict(set)
+    for a, b, c in tris:
+        adj[a].update((b, c))
+        adj[b].update((a, c))
+        adj[c].update((a, b))
+    snap = [list(v) for v in local_v]
+    for i, v in enumerate(snap):
+        x, y, z = v
+        if z > 0.02 and 0.005 < y < 0.175 and adj[i]:
+            nbrs = adj[i]
+            inv = 1.0 / len(nbrs)
+            ax = sum(snap[j][0] for j in nbrs) * inv
+            ay = sum(snap[j][1] for j in nbrs) * inv
+            az = sum(snap[j][2] for j in nbrs) * inv
+            w = 0.22
+            local_v[i][0] = x + (ax - x) * w
+            local_v[i][1] = y + (ay - y) * w
+            local_v[i][2] = z + (az - z) * w
+
+
 def main():
     raw_v, groups = load_obj(OBJ_PATH)
     out = {
@@ -373,6 +455,8 @@ def main():
         ]
         if mode == "torso":
             sculpt_round_torso_bust(local_v, tris)
+        elif mode == "head":
+            sculpt_pretty_head(local_v, tris)
         norms = compute_smooth_normals(local_v, tris)
 
         xs, ys, zs = zip(*local_v)

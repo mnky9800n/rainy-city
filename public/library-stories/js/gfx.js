@@ -7,7 +7,7 @@ import { tr } from "./i18n.js";
 import * as THREE from "../vendor/three.module.min.js";
 export { THREE };
 
-export const RW = 960, RH = 540;
+export const RW = 1280, RH = 720;
 const CELL = 64, ATLAS = 1024, MAXL = 6;
 
 export function rng(seed) {

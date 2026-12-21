@@ -30,8 +30,9 @@ export const LISA_CFG = {
   pendant: "cross",     // "cross" | "heart"
 };
 
-// Dedicated 1024x1024 UV regions on Lisa's character texture sheet.
-const uvBox = (x, y, w, h) => [(x + 2) / 1024, (x + w - 2) / 1024, 1 - (y + h - 2) / 1024, 1 - (y + 2) / 1024];
+// Dedicated 2048x2048 high-res UV regions on Lisa's character texture sheet
+// (1024x1024 portrait face, 512x1024 ultra-crisp wavy dark & pink hair panels, 2x crisp librarian outfit).
+const uvBox = (x, y, w, h) => [(x * 2 + 3) / 2048, ((x + w) * 2 - 3) / 2048, 1 - ((y + h) * 2 - 3) / 2048, 1 - (y * 2 + 3) / 2048];
 const LU = {
   face: uvBox(0, 0, 512, 512),         // Crisp 512x512 freckled face + grey-green eyes + piercings
   hairDark: uvBox(512, 0, 256, 512),   // Glossy dark chestnut/espresso wavy hair
@@ -61,240 +62,298 @@ function loadRefPhoto(cb) {
   photoImg._cbs.push(cb);
 }
 
-// Paints Lisa's painterly PS2 face fusing Tomb Raider Legend Lara Croft's confident,
-// deeply shaded facial structure with the real Lisa model's likeness (hooded sultry
-// grey-green eyes, low focused brows, freckles, fuller natural rose-nude lips, left-nostril
-// silver hoop, and left-eyebrow barbell).
-// Landmarks for FACE_SPAN = 1.06, y in [0, 0.194] (head height 0.228, eyes at 50% = 0.114):
-//   chin py~486 | mouth line py~384 | nose tip/nostrils py~300 | cheeks py~258
-//   eyes py~212 (px=166, 346) | low sleek brows py~174 | hairline py~74
+// Paints Lisa's ultra-crisp 1024x1024 high-resolution portrait fusing her real reference likeness
+// (uploaded_media_1..4: warm porcelain skin, organic freckles, soulful hooded grey-green/hazel eyes
+// with fine individual lashes & delicate winged liner, soft feathered light-brunette brows,
+// left-eyebrow silver barbell, left-nostril silver hoop, and lush soft natural rose-peach lips).
 function paintFace(g) {
   g.save();
-  g.beginPath(); g.rect(0, 0, 512, 512); g.clip();
+  g.beginPath(); g.rect(0, 0, 1024, 1024); g.clip();
 
-  // Warm fair porcelain skin with real PS2 painterly plane depth (never washed out white)
-  const bg = g.createRadialGradient(256, 224, 28, 256, 256, 325);
-  bg.addColorStop(0, "#ddac98");
-  bg.addColorStop(0.46, "#ce9783");
-  bg.addColorStop(0.76, "#b47c6a");
-  bg.addColorStop(1, "#8c5749");
-  g.fillStyle = bg; g.fillRect(0, 0, 512, 512);
+  // Warm luminous porcelain skin with subtle micro-tonal depth & painterly plane contours
+  const bg = g.createRadialGradient(512, 448, 52, 512, 512, 650);
+  bg.addColorStop(0.00, "#ddb09c");
+  bg.addColorStop(0.45, "#cf9b87");
+  bg.addColorStop(0.78, "#be8876");
+  bg.addColorStop(1.00, "#b47e6e");
+  g.fillStyle = bg; g.fillRect(0, 0, 1024, 1024);
 
   const glow = (cx, cy, rx, ry, col) => {
     g.save(); g.translate(cx, cy); g.scale(1, ry / rx);
-    const rg = g.createRadialGradient(0, 0, 2, 0, 0, rx);
+    const rg = g.createRadialGradient(0, 0, 4, 0, 0, rx);
     rg.addColorStop(0, col); rg.addColorStop(1, "rgba(180,120,104,0)");
     g.fillStyle = rg; g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill();
     g.restore();
   };
 
-  // Deep painterly PS2 facial AO & sculptural plane contours (Lara Croft style!)
-  glow(256, 120, 110, 42, "rgba(248,214,198,0.40)"); // center forehead highlight
-  glow(108, 132, 56, 74, "rgba(96,52,46,0.34)");     // temple side contour shadow
-  glow(404, 132, 56, 74, "rgba(96,52,46,0.34)");
-  // Soft youthful zygomatic cheekbone highlights + gentle natural lower-cheek contour (smooth, zero pinched hollow!)
-  glow(154, 256, 56, 28, "rgba(250,220,206,0.40)");
-  glow(358, 256, 56, 28, "rgba(250,220,206,0.40)");
-  glow(120, 326, 54, 48, "rgba(116,66,58,0.18)");
-  glow(392, 326, 54, 48, "rgba(116,66,58,0.18)");
-  // Warm rose-peach flush across cheeks & nose bridge (matching real Lisa photo 2)
-  glow(162, 274, 72, 42, "rgba(192,84,92,0.28)");
-  glow(350, 274, 72, 42, "rgba(192,84,92,0.28)");
-  glow(256, 286, 40, 24, "rgba(194,94,98,0.24)");
-  // Sleek jawline & under-chin separation shadow
-  glow(90, 396, 74, 88, "rgba(86,44,38,0.42)");
-  glow(422, 396, 74, 88, "rgba(86,44,38,0.42)");
-  glow(256, 502, 118, 28, "rgba(74,38,34,0.46)");
-  glow(256, 456, 44, 24, "rgba(246,210,196,0.36)");  // focused chin highlight
+  // Soft youthful facial plane highlights & gentle sculptural shadows
+  glow(512, 232, 215, 84, "rgba(252,222,208,0.42)");  // forehead highlight
+  glow(212, 264, 110, 148, "rgba(104,58,52,0.28)");  // temple contour
+  glow(812, 264, 110, 148, "rgba(104,58,52,0.28)");
+  glow(316, 510, 112, 56, "rgba(254,228,216,0.42)"); // youthful cheekbone glow
+  glow(708, 510, 112, 56, "rgba(254,228,216,0.42)");
+  glow(244, 656, 104, 90, "rgba(122,70,62,0.14)");   // very soft lower-cheek shade
+  glow(780, 656, 104, 90, "rgba(122,70,62,0.14)");
+  // Warm rosy-peach flush across upper cheeks & nose bridge (matching uploaded_media_2)
+  glow(324, 542, 138, 82, "rgba(204,92,98,0.27)");
+  glow(700, 542, 138, 82, "rgba(204,92,98,0.27)");
+  glow(512, 562, 82, 46, "rgba(202,98,100,0.24)");
+  // Soft jawline & chin contour
+  glow(184, 796, 144, 172, "rgba(92,48,42,0.34)");
+  glow(840, 796, 144, 172, "rgba(92,48,42,0.34)");
+  glow(512, 1002, 230, 54, "rgba(80,42,38,0.42)");
+  glow(512, 902, 82, 46, "rgba(250,218,204,0.38)");  // soft heart-shaped chin highlight
 
-  // Sculpted nose bridge highlight, crisp side-bridge shading, rounded tip & defined nostrils
-  glow(226, 248, 17, 56, "rgba(98,52,46,0.40)");
-  glow(286, 248, 17, 56, "rgba(98,52,46,0.40)");
-  glow(256, 250, 12, 52, "rgba(252,224,210,0.52)");  // sleek nose bridge specular
-  glow(256, 290, 15, 11, "rgba(254,228,216,0.48)");  // cute rounded nose tip highlight
-  glow(256, 312, 34, 13, "rgba(92,46,42,0.52)");     // under-nose cast shadow
-  g.fillStyle = "rgba(58,26,24,0.82)";
-  g.beginPath(); g.ellipse(239, 305, 9.0, 4.4, -0.26, 0, Math.PI * 2); g.fill();
-  g.beginPath(); g.ellipse(273, 305, 9.0, 4.4, 0.26, 0, Math.PI * 2); g.fill();
-  // Philtrum shadow & soft ridge highlights
-  glow(256, 338, 9, 18, "rgba(104,56,50,0.36)");
-  glow(244, 340, 5, 15, "rgba(248,216,204,0.32)");
-  glow(268, 340, 5, 15, "rgba(248,216,204,0.32)");
+  // Delicate cute upturned nose: sleek side shading, soft bridge gloss, rounded tip & refined nostrils
+  glow(456, 494, 30, 106, "rgba(104,58,50,0.32)");
+  glow(568, 494, 30, 106, "rgba(104,58,50,0.32)");
+  glow(512, 496, 22, 100, "rgba(255,232,220,0.50)"); // bridge highlight
+  glow(512, 574, 28, 20, "rgba(255,236,226,0.52)");  // cute rounded button nose tip
+  glow(512, 616, 62, 24, "rgba(96,50,46,0.44)");     // under-nose cast shadow
+  g.fillStyle = "rgba(64,30,28,0.78)";
+  g.beginPath(); g.ellipse(480, 604, 16.5, 7.6, -0.26, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(544, 604, 16.5, 7.6,  0.26, 0, Math.PI * 2); g.fill();
+  // Soft philtrum dimple & twin ridges
+  glow(512, 668, 16, 34, "rgba(110,62,56,0.30)");
+  glow(490, 672, 9, 28, "rgba(252,222,210,0.32)");
+  glow(534, 672, 9, 28, "rgba(252,222,210,0.32)");
 
-  // Natural freckle scatter across nose bridge & upper cheeks (matching uploaded_media_2)
-  const freck = [
-    [222, 274, 2.7], [234, 268, 2.4], [246, 278, 2.6], [256, 272, 2.3], [266, 277, 2.6],
-    [278, 269, 2.5], [290, 278, 2.6], [208, 282, 2.8], [196, 274, 2.4], [184, 284, 2.6],
-    [304, 283, 2.8], [316, 275, 2.4], [328, 285, 2.6], [216, 293, 2.2], [296, 294, 2.3],
-    [244, 260, 2.1], [268, 262, 2.2], [172, 272, 2.2], [340, 274, 2.3], [234, 290, 2.1],
-    [278, 291, 2.2], [200, 264, 2.0], [312, 266, 2.1], [160, 286, 2.2], [352, 288, 2.2],
-    [250, 284, 2.0], [262, 286, 2.0], [188, 296, 2.1], [324, 297, 2.1], [228, 256, 1.9],
-    [284, 256, 1.9], [178, 262, 2.0], [334, 264, 2.0],
-  ];
-  for (const [fx, fy, fr] of freck) {
-    g.fillStyle = "rgba(116,58,44,0.46)";
-    g.beginPath(); g.arc(fx, fy, fr, 0, Math.PI * 2); g.fill();
+  // Natural varied-size organic freckle scatter across nose bridge & upper cheeks (uploaded_media_1 & 2)
+  for (let i = 0; i < 128; i++) {
+    const fx = 238 + ((i * 89 + Math.sin(i * 2.1) * 34) % 548);
+    const arch = Math.cos(((fx - 512) / 310) * Math.PI * 0.52);
+    const fy = 524 + (1 - arch) * 42 + ((i * 53) % 96) - 44;
+    if (fy < 476 || fy > 638 || Math.abs(fx - 512) > 290) continue;
+    const rad = 2.0 + ((i * 17) % 5) * 0.85;
+    const alpha = (0.14 + ((i * 19) % 10) * 0.026) * (0.65 + 0.35 * arch);
+    g.fillStyle = (i % 3 === 0)
+      ? `rgba(118,64,44,${alpha.toFixed(3)})`
+      : `rgba(138,78,54,${alpha.toFixed(3)})`;
+    g.beginPath();
+    g.ellipse(fx, fy, rad * 1.15, rad * 0.9, (i % 6) * 0.4, 0, Math.PI * 2);
+    g.fill();
   }
 
-  // Sultry, confident, slightly hooded almond eyes (PS2 Lara Croft + real Lisa photo 2)
-  // Upper lid overlaps TOP 32% of iris, lower lid kisses BOTTOM edge -> ZERO startled white sclera!
+  // SOULFUL, EXPRESSIVE, SLIGHTLY CLOSER-SET HOODED GREY-GREEN / HAZEL EYES (1024x1024 detail!)
+  const ey = 426;
   for (const s of [-1, 1]) {
-    const ex = 256 + s * 90, ey = 212;
+    const ex = 512 + s * 166;
 
-    // Deep painterly orbital eye-socket AO under brow bone & inner nose-eye hollow!
-    glow(ex - s * 22, ey - 16, 44, 30, "rgba(74,36,36,0.56)");  // deep inner orbital socket shadow
-    glow(ex + s * 8, ey - 14, 66, 30, "rgba(78,38,48,0.52)");   // smoky upper lid & socket depth
-    glow(ex, ey + 20, 48, 16, "rgba(92,46,52,0.40)");           // subtle under-eye smoky shade
+    // Soft smoky warm-taupe orbital depth & gentle under-eye warmth (uploaded_media_2)
+    glow(ex, ey - 28, 128, 56, "rgba(104,58,56,0.34)");
+    glow(ex - s * 70, ey - 10, 52, 46, "rgba(96,52,50,0.32)");
+    glow(ex + s * 10, ey + 44, 96, 30, "rgba(136,78,78,0.22)");
+    glow(ex + s * 22, ey - 62, 66, 20, "rgba(252,226,214,0.32)"); // subtle brow-bone highlight
 
-    // Sleek almond eye opening (hooded upper lid, subtle cat-eye outer tilt)
+    // Slightly fuller, soulful hooded almond eye aperture (~8% taller for expressive luminous gaze)
     g.save();
     g.beginPath();
-    g.moveTo(ex - s * 48, ey + 7);
-    g.bezierCurveTo(ex - s * 22, ey - 20, ex + s * 24, ey - 22, ex + s * 52, ey - 4);
-    g.bezierCurveTo(ex + s * 22, ey + 20, ex - s * 20, ey + 20, ex - s * 48, ey + 7);
+    g.moveTo(ex - s * 94, ey + 13);
+    g.bezierCurveTo(ex - s * 46, ey - 45, ex + s * 46, ey - 47, ex + s * 98, ey - 5);
+    g.bezierCurveTo(ex + s * 56, ey + 42, ex - s * 42, ey + 44, ex - s * 94, ey + 13);
     g.closePath();
-    const scg = g.createLinearGradient(ex, ey - 20, ex, ey + 20);
-    scg.addColorStop(0, "#7c707a"); scg.addColorStop(0.32, "#dfd6da");
-    scg.addColorStop(0.76, "#d8ced4"); scg.addColorStop(1, "#a898a0");
+
+    // Realistic warm-ivory glossy sclera with inner/outer subtle corner shading
+    const scg = g.createRadialGradient(ex, ey + 6, 16, ex, ey, 110);
+    scg.addColorStop(0.00, "#faf6f5");
+    scg.addColorStop(0.60, "#e8dedf");
+    scg.addColorStop(1.00, "#b4989a");
     g.fillStyle = scg; g.fill();
     g.clip();
 
-    // Inner pink caruncle (tear duct)
-    g.fillStyle = "rgba(182,92,102,0.82)";
-    g.beginPath(); g.ellipse(ex - s * 43, ey + 6, 8, 5.2, 0, 0, Math.PI * 2); g.fill();
+    // Soft natural pink caruncle (tear duct)
+    g.fillStyle = "rgba(186,98,106,0.78)";
+    g.beginPath(); g.ellipse(ex - s * 84, ey + 11, 16, 10, 0, 0, Math.PI * 2); g.fill();
 
-    // Large deep cool grey-green / hazel iris positioned so upper lid cleanly hoods top 32%
-    const ix = ex - s * 2, iy = ey - 3, ir = 24.5;
-    const ig = g.createRadialGradient(ix, iy + 4, 2, ix, iy, ir);
-    ig.addColorStop(0, "#0b100e");
-    ig.addColorStop(0.32, "#32443a");
-    ig.addColorStop(0.66, "#647c6c");
-    ig.addColorStop(0.84, "#24322b");
-    ig.addColorStop(1, "#0d1210");
+    // Large soulful grey-green / hazel iris (upper lid naturally hoods top ~22%)
+    const ix = ex - s * 3, iy = ey - 1, ir = 53;
+    const ig = g.createRadialGradient(ix, iy + 8, 5, ix, iy, ir);
+    ig.addColorStop(0.00, "#0b110f");
+    ig.addColorStop(0.28, "#34483d");
+    ig.addColorStop(0.62, "#6c8675");
+    ig.addColorStop(0.84, "#2c3c34");
+    ig.addColorStop(0.95, "#151f1b");
+    ig.addColorStop(1.00, "#0a0f0d");
     g.fillStyle = ig; g.beginPath(); g.arc(ix, iy, ir, 0, Math.PI * 2); g.fill();
 
-    // Fine radial iris fibers + warm olive-amber inner ring
-    g.strokeStyle = "rgba(170,186,154,0.34)"; g.lineWidth = 1.1;
-    for (let k = 0; k < 28; k++) {
-      const a = (k / 28) * Math.PI * 2;
+    // 48 fine radial iris fiber strokes + delicate light-sage ring
+    for (let k = 0; k < 48; k++) {
+      const a = (k / 48) * Math.PI * 2;
+      const rIn = 18 + (k % 3) * 3;
+      const rOut = ir - 4 - (k % 4) * 2;
+      g.strokeStyle = (k % 2 === 0) ? "rgba(188,206,174,0.34)" : "rgba(42,58,48,0.36)";
+      g.lineWidth = (k % 3 === 0) ? 2.2 : 1.4;
       g.beginPath();
-      g.moveTo(ix + Math.cos(a) * 9, iy + Math.sin(a) * 9);
-      g.lineTo(ix + Math.cos(a) * (ir - 3), iy + Math.sin(a) * (ir - 3));
+      g.moveTo(ix + Math.cos(a) * rIn, iy + Math.sin(a) * rIn);
+      g.lineTo(ix + Math.cos(a) * rOut, iy + Math.sin(a) * rOut);
       g.stroke();
     }
-    g.fillStyle = "rgba(148,128,82,0.44)";
-    g.beginPath(); g.arc(ix, iy + 2, 12.5, 0, Math.PI * 2); g.fill();
-    // Crisp dark pupil
-    g.fillStyle = "#06080a";
-    g.beginPath(); g.arc(ix, iy, 9.4, 0, Math.PI * 2); g.fill();
+    // Warm golden-hazel starburst collar around pupil
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2 + 0.1;
+      const len = 24 + (k % 3) * 4;
+      g.strokeStyle = "rgba(176,144,86,0.46)"; g.lineWidth = 2.6;
+      g.beginPath();
+      g.moveTo(ix + Math.cos(a) * 14, iy + Math.sin(a) * 14);
+      g.lineTo(ix + Math.cos(a) * len, iy + Math.sin(a) * len);
+      g.stroke();
+    }
+    // Deep crisp pupil
+    g.fillStyle = "#050709";
+    g.beginPath(); g.arc(ix, iy, 19.5, 0, Math.PI * 2); g.fill();
 
-    // Strong upper-eyelid cast shadow across upper half of sclera & iris (key to sultry Lara gaze!)
-    const lidSh = g.createLinearGradient(ex, ey - 20, ex, ey + 4);
-    lidSh.addColorStop(0, "rgba(12,5,10,0.82)");
-    lidSh.addColorStop(0.45, "rgba(18,8,14,0.48)");
-    lidSh.addColorStop(1, "rgba(18,8,14,0)");
-    g.fillStyle = lidSh; g.fillRect(ex - 58, ey - 24, 116, 28);
+    // Realistic upper-eyelid cast shadow across top of sclera & iris
+    const lidSh = g.createLinearGradient(ex, ey - 42, ex, ey + 10);
+    lidSh.addColorStop(0.00, "rgba(16,8,14,0.82)");
+    lidSh.addColorStop(0.46, "rgba(22,10,16,0.46)");
+    lidSh.addColorStop(1.00, "rgba(22,10,16,0)");
+    g.fillStyle = lidSh; g.fillRect(ex - 116, ey - 48, 232, 60);
 
-    // Focused glossy studio catchlights (tucked below upper-lid shadow edge)
+    // Subtle wet specular sheen along lower waterline + crisp dual studio catchlights
+    g.fillStyle = "rgba(255,244,248,0.30)";
+    g.beginPath(); g.ellipse(ix + s * 4, iy + 32, 22, 6, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = "#ffffff";
-    g.beginPath(); g.ellipse(ix - 7.5, iy + 0.5, 4.6, 3.6, -0.3, 0, Math.PI * 2); g.fill();
-    g.fillStyle = "rgba(255,244,250,0.82)";
-    g.beginPath(); g.arc(ix + 7.5, iy + 8.0, 2.3, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(ix - 15, iy - 1, 9.5, 7.2, -0.32, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "rgba(255,246,252,0.86)";
+    g.beginPath(); g.arc(ix + 16, iy + 15, 4.6, 0, Math.PI * 2); g.fill();
     g.restore();
 
-    // Thick dark smoky winged upper eyeliner & lash band
-    g.fillStyle = "#0e060a";
+    // Soft smoky upper eyeliner + delicate sharp outer cat-eye wing (uploaded_media_3 — NOT a heavy block!)
+    g.fillStyle = "rgba(20,10,14,0.92)";
     g.beginPath();
-    g.moveTo(ex - s * 48, ey + 7);
-    g.bezierCurveTo(ex - s * 22, ey - 25, ex + s * 26, ey - 27, ex + s * 64, ey - 13);
-    g.quadraticCurveTo(ex + s * 56, ey - 3, ex + s * 49, ey - 2);
-    g.bezierCurveTo(ex + s * 22, ey - 17, ex - s * 20, ey - 16, ex - s * 48, ey + 7);
+    g.moveTo(ex - s * 94, ey + 13);
+    g.bezierCurveTo(ex - s * 44, ey - 49, ex + s * 48, ey - 52, ex + s * 124, ey - 26);
+    g.quadraticCurveTo(ex + s * 110, ey - 7, ex + s * 98, ey - 5);
+    g.bezierCurveTo(ex + s * 46, ey - 37, ex - s * 42, ey - 35, ex - s * 94, ey + 13);
     g.closePath(); g.fill();
 
-    // Smoky lower lash line (matching uploaded_media_2 dark bottom rim)
-    g.strokeStyle = "rgba(28,12,18,0.78)"; g.lineWidth = 3.8; g.lineCap = "round";
+    // 22 fine individual curved upper eyelash strokes fanning gracefully upward & outward
+    g.strokeStyle = "rgba(16,8,12,0.88)"; g.lineCap = "round";
+    for (let i = 0; i < 22; i++) {
+      const f = i / 21;
+      const lx0 = ex + s * (-76 + f * 174);
+      const ly0 = ey - 38 * Math.sin(f * Math.PI * 0.92) + (1 - f) * 9 - f * 9;
+      const lLen = 10 + Math.sin(f * Math.PI * 0.85) * 14 + f * 10;
+      const ang = s * (0.25 + f * 0.65);
+      g.lineWidth = 2.4 + (1 - Math.abs(f - 0.65)) * 1.2;
+      g.beginPath();
+      g.moveTo(lx0, ly0);
+      g.quadraticCurveTo(lx0 + Math.sin(ang) * lLen * 0.6, ly0 - lLen * 0.7, lx0 + Math.sin(ang) * lLen, ly0 - lLen);
+      g.stroke();
+    }
+
+    // Soft smoky lower-outer lashline + fine lower lash wisps
+    g.strokeStyle = "rgba(44,24,28,0.58)"; g.lineWidth = 5.4; g.lineCap = "round";
     g.beginPath();
-    g.moveTo(ex - s * 38, ey + 11);
-    g.quadraticCurveTo(ex + s * 6, ey + 21, ex + s * 48, ey - 1);
+    g.moveTo(ex - s * 66, ey + 26);
+    g.quadraticCurveTo(ex + s * 16, ey + 45, ex + s * 96, ey - 2);
+    g.stroke();
+    g.strokeStyle = "rgba(32,16,20,0.46)"; g.lineWidth = 1.8;
+    for (let i = 0; i < 10; i++) {
+      const f = 0.25 + (i / 9) * 0.70;
+      const lx0 = ex + s * (-60 + f * 150);
+      const ly0 = ey + 35 - f * 20;
+      g.beginPath(); g.moveTo(lx0, ly0); g.lineTo(lx0 + s * 5, ly0 + 9); g.stroke();
+    }
+
+    // Soft natural hooded eyelid crease closely above upper lashline
+    g.strokeStyle = "rgba(86,44,44,0.58)"; g.lineWidth = 3.8;
+    g.beginPath();
+    g.moveTo(ex - s * 78, ey - 20);
+    g.quadraticCurveTo(ex + s * 8, ey - 60, ex + s * 94, ey - 28);
     g.stroke();
 
-    // Deep hooded upper eyelid crease sitting closely above the lash line
-    g.strokeStyle = "rgba(74,34,34,0.72)"; g.lineWidth = 2.6;
-    g.beginPath();
-    g.moveTo(ex - s * 40, ey - 8);
-    g.quadraticCurveTo(ex + s * 4, ey - 30, ex + s * 48, ey - 14);
-    g.stroke();
-
-    // LOW, SLEEK, FOCUSED EYEBROWS (tucked close to brow ridge, sloping slightly down toward nose bridge!)
-    g.strokeStyle = "rgba(50,30,26,0.82)"; g.lineWidth = 10.2; g.lineCap = "round";
-    g.beginPath();
-    g.moveTo(ex - s * 46, ey - 30);
-    g.quadraticCurveTo(ex + s * 10, ey - 45, ex + s * 54, ey - 34);
-    g.stroke();
-    g.strokeStyle = "rgba(32,18,16,0.82)"; g.lineWidth = 2.1;
-    for (let i = 0; i < 20; i++) {
-      const f = i / 19;
-      const bx = ex + s * (-46 + f * 98);
-      const by = ey - 30 - Math.sin(f * Math.PI * 0.85) * 11 - f * 4;
-      g.beginPath(); g.moveTo(bx, by + 4); g.lineTo(bx + s * 5, by - 4.5); g.stroke();
+    // SOFTER, FULLER, FEATHERED NATURAL ASH-BRUNETTE EYEBROWS (48 hair strokes, matching uploaded_media_2 & 3!)
+    glow(ex + s * 6, ey - 78, 110, 22, "rgba(56,38,32,0.40)");
+    g.lineCap = "round";
+    for (let i = 0; i < 48; i++) {
+      const f = i / 47;
+      const bx = ex + s * (-88 + f * 194);
+      const archY = Math.sin(Math.pow(f, 0.85) * Math.PI * 0.90) * 24;
+      const by = ey - 64 - archY - f * 6;
+      const thick = 2.6 + (1 - Math.abs(f - 0.35)) * 2.2;
+      const hairLen = 14 + (1 - Math.abs(f - 0.38)) * 10;
+      const slope = f < 0.25 ? 0.35 : 0.75 + f * 0.3;
+      g.strokeStyle = (i % 3 === 0) ? "rgba(44,28,24,0.78)" : (i % 2 === 0) ? "rgba(70,46,38,0.72)" : "rgba(36,22,20,0.68)";
+      g.lineWidth = thick;
+      g.beginPath();
+      g.moveTo(bx, by + hairLen * 0.45);
+      g.quadraticCurveTo(bx + s * hairLen * 0.35 * slope, by, bx + s * hairLen * 0.72 * slope, by - hairLen * 0.55);
+      g.stroke();
     }
   }
 
-  // Left-eyebrow barbell (outer tail of left brow, matching uploaded_media_1 & 2) & left-nostril silver hoop
-  g.strokeStyle = "#cfdbe8"; g.lineWidth = 2.8;
-  g.beginPath(); g.moveTo(384, 166); g.lineTo(387, 192); g.stroke();
-  g.fillStyle = "#14161e"; g.beginPath(); g.arc(384, 165, 4.2, 0, Math.PI * 2); g.fill();
-  g.fillStyle = "#ffffff"; g.beginPath(); g.arc(382.8, 163.8, 1.5, 0, Math.PI * 2); g.fill();
-  g.fillStyle = "#14161e"; g.beginPath(); g.arc(387, 193, 4.2, 0, Math.PI * 2); g.fill();
-  g.fillStyle = "#ffffff"; g.beginPath(); g.arc(385.8, 191.8, 1.5, 0, Math.PI * 2); g.fill();
+  // Left-eyebrow silver barbell + dark metallic balls (outer tail of left brow, uploaded_media_1 & 2) & silver nostril hoop
+  g.strokeStyle = "#d4e0ee"; g.lineWidth = 4.6; g.lineCap = "round";
+  g.beginPath(); g.moveTo(756, 334); g.lineTo(762, 382); g.stroke();
+  for (const [bx, by] of [[756, 332], [762, 384]]) {
+    g.fillStyle = "#161822"; g.beginPath(); g.arc(bx, by, 7.6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#ffffff"; g.beginPath(); g.arc(bx - 2.2, by - 2.2, 2.8, 0, Math.PI * 2); g.fill();
+  }
+  g.strokeStyle = "#485262"; g.lineWidth = 8.4;
+  g.beginPath(); g.arc(564, 602, 22, -0.5, Math.PI * 1.15); g.stroke();
+  g.strokeStyle = "#eef6ff"; g.lineWidth = 4.6;
+  g.beginPath(); g.arc(564, 602, 22, -0.5, Math.PI * 1.15); g.stroke();
 
-  g.strokeStyle = "#424a58"; g.lineWidth = 5.4;
-  g.beginPath(); g.arc(285, 303, 12.0, -0.5, Math.PI * 1.15); g.stroke();
-  g.strokeStyle = "#eaf2fc"; g.lineWidth = 3.0;
-  g.beginPath(); g.arc(285, 303, 12.0, -0.5, Math.PI * 1.15); g.stroke();
+  // PRETTY, FULLER, SOFT NATURAL ROSE-PEACH LIPS (matching uploaded_media_2 & 3 — delicate, lush, NOT stretched!)
+  const ly = 758;
+  glow(512, ly + 66, 86, 30, "rgba(92,48,44,0.44)");   // soft mentolabial chin shadow
+  glow(412, ly + 6, 26, 18, "rgba(98,52,48,0.34)");    // delicate mouth-corner dimples
+  glow(612, ly + 6, 26, 18, "rgba(98,52,48,0.34)");
+  glow(512, ly - 48, 56, 14, "rgba(255,228,218,0.42)"); // Cupid's bow rim highlight
 
-  // Proportional lush dusty-rose / nude-berry lips tailored cleanly to Lara's sleek feminine jawline
-  const ly = 382;
-  glow(256, ly + 36, 46, 16, "rgba(86,42,38,0.48)");  // crisp under-lower-lip mentolabial shadow
-  glow(196, ly + 4, 14, 10, "rgba(92,46,42,0.36)");   // left mouth-corner dimple AO
-  glow(316, ly + 4, 14, 10, "rgba(92,46,42,0.36)");   // right mouth-corner dimple AO
-  glow(256, ly - 26, 32, 7, "rgba(250,220,210,0.38)"); // Cupid's bow edge highlight
-
-  const upLip = g.createLinearGradient(256, ly - 22, 256, ly + 4);
-  upLip.addColorStop(0, "#a0505a"); upLip.addColorStop(0.65, "#8a3e49"); upLip.addColorStop(1, "#66242f");
+  // Upper lip: soft warm dusty-rose with delicate Cupid's bow
+  const upLip = g.createLinearGradient(512, ly - 44, 512, ly + 8);
+  upLip.addColorStop(0.00, "#b6686c");
+  upLip.addColorStop(0.55, "#9e5058");
+  upLip.addColorStop(1.00, "#762e38");
   g.fillStyle = upLip;
   g.beginPath();
-  g.moveTo(194, ly + 2);
-  g.bezierCurveTo(216, ly - 15, 236, ly - 23, 256, ly - 12);
-  g.bezierCurveTo(276, ly - 23, 296, ly - 15, 318, ly + 2);
-  g.quadraticCurveTo(256, ly + 8, 194, ly + 2);
+  g.moveTo(408, ly + 4);
+  g.bezierCurveTo(444, ly - 26, 476, ly - 42, 512, ly - 22);
+  g.bezierCurveTo(548, ly - 42, 580, ly - 26, 616, ly + 4);
+  g.quadraticCurveTo(512, ly + 16, 408, ly + 4);
   g.closePath(); g.fill();
 
-  const loLip = g.createLinearGradient(256, ly, 256, ly + 34);
-  loLip.addColorStop(0, "#a4525c"); loLip.addColorStop(0.52, "#c67078"); loLip.addColorStop(1, "#823842");
+  // Lower lip: plump, soft, natural warm rose-peach pillow
+  const loLip = g.createLinearGradient(512, ly, 512, ly + 68);
+  loLip.addColorStop(0.00, "#ae5c64");
+  loLip.addColorStop(0.45, "#cf7e82");
+  loLip.addColorStop(0.82, "#b4646a");
+  loLip.addColorStop(1.00, "#8c424a");
   g.fillStyle = loLip;
   g.beginPath();
-  g.moveTo(199, ly + 3);
-  g.bezierCurveTo(224, ly + 36, 288, ly + 36, 313, ly + 3);
-  g.quadraticCurveTo(256, ly + 7, 199, ly + 3);
+  g.moveTo(416, ly + 6);
+  g.bezierCurveTo(458, ly + 72, 566, ly + 72, 608, ly + 6);
+  g.quadraticCurveTo(512, ly + 14, 416, ly + 6);
   g.closePath(); g.fill();
 
-  // Shaded mouth parting crease + subtle natural lip highlight
-  g.strokeStyle = "rgba(54,16,22,0.84)"; g.lineWidth = 3.0; g.lineCap = "round";
+  // Subtle vertical natural lip-line texture + relaxed softly parted center crease + satin highlight
+  g.strokeStyle = "rgba(116,48,54,0.24)"; g.lineWidth = 2.0;
+  for (let x = 444; x <= 580; x += 12) {
+    const d = Math.abs(x - 512) / 72;
+    g.beginPath();
+    g.moveTo(x, ly + 10);
+    g.quadraticCurveTo(x + (x - 512) * 0.06, ly + 28, x, ly + 44 * (1 - d * 0.45));
+    g.stroke();
+  }
+  g.strokeStyle = "rgba(58,18,24,0.82)"; g.lineWidth = 5.4; g.lineCap = "round";
   g.beginPath();
-  g.moveTo(197, ly + 2);
-  g.quadraticCurveTo(226, ly + 6, 256, ly + 3.5);
-  g.quadraticCurveTo(286, ly + 6, 315, ly + 2);
+  g.moveTo(414, ly + 4);
+  g.quadraticCurveTo(464, ly + 13, 512, ly + 7);
+  g.quadraticCurveTo(560, ly + 13, 610, ly + 4);
   g.stroke();
-  g.fillStyle = "rgba(255,228,232,0.54)";
-  g.beginPath(); g.ellipse(246, ly + 15, 19, 5.0, -0.04, 0, Math.PI * 2); g.fill();
-  g.fillStyle = "rgba(255,236,240,0.36)";
-  g.beginPath(); g.ellipse(280, ly + 18, 11, 3.6, 0.06, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "rgba(44,12,18,0.52)";
+  g.beginPath(); g.ellipse(512, ly + 8, 28, 4.5, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "rgba(255,232,234,0.46)";
+  g.beginPath(); g.ellipse(494, ly + 30, 34, 9.5, -0.05, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "rgba(255,240,242,0.28)";
+  g.beginPath(); g.ellipse(536, ly + 32, 18, 6.5, 0.06, 0, Math.PI * 2); g.fill();
 
   // Soft delicate hairline shadow right under the 3D hair dome (keeps forehead skin clean & luminous!)
-  const hlg = g.createLinearGradient(0, 0, 0, 32);
-  hlg.addColorStop(0, "rgba(46,24,22,0.42)"); hlg.addColorStop(1, "rgba(46,24,22,0)");
-  g.fillStyle = hlg; g.fillRect(0, 0, 512, 32);
+  const hlg = g.createLinearGradient(0, 0, 0, 56);
+  hlg.addColorStop(0, "rgba(46,24,22,0.34)"); hlg.addColorStop(1, "rgba(46,24,22,0)");
+  g.fillStyle = hlg; g.fillRect(0, 0, 1024, 56);
   g.restore();
 }
 
@@ -488,81 +547,111 @@ function paintArmTattoo(g) {
   g.restore();
 }
 
-// Builds Lisa's dedicated 1024x1024 texture sheet from cfg + /characters/lisa.jpg fabrics.
+// Builds Lisa's dedicated 2048x2048 high-resolution texture sheet:
+//   - Top-left  1024x1024: ultra-crisp painted portrait face
+//   - Top-right 512x1024 x2: ultra-detailed wavy dark chocolate-espresso & pink money-piece hair
+//   - Bottom half (2048x1024): crisp 2x vector bodice, tartan plaid + lace hem, tattoo, socks, brogues, tome
 function createLisaTex(cfg) {
   const c = document.createElement("canvas");
-  c.width = c.height = 1024;
+  c.width = c.height = 2048;
   const g = c.getContext("2d");
 
+  // Native 1024x1024 high-res portrait
   paintFace(g);
 
-  // Helper: paints alpha-feathered wispy tapered hair tips along bottom ~18% (y=414..512) of a 256x512 hair panel
-  const featherHairTips = (x0, tipColors) => {
+  // Native 512x1024 ultra-crisp wavy strand & alpha-feathered hair painter.
+  // Paints continuous wavy strands all the way down to y=1024, then cuts wispy tips via
+  // destination-in alpha masking -> ZERO horizontal color step at the tips!
+  const paintHairPanel = (x0, baseStops, strandCols, sheenCols) => {
+    const tmp = document.createElement("canvas");
+    tmp.width = 512; tmp.height = 1024;
+    const tg = tmp.getContext("2d");
+
+    const bg = tg.createLinearGradient(0, 0, 0, 1024);
+    for (const [stop, col] of baseStops) bg.addColorStop(stop, col);
+    tg.fillStyle = bg; tg.fillRect(0, 0, 512, 1024);
+
+    // 160 fine overlapping gently S-waved hair strands running continuously from root (y=0) to tip (y=1024)
+    tg.lineCap = "round";
+    for (let i = 0; i < 160; i++) {
+      const bx = 2 + (i / 159) * 508;
+      const amp = 4.5 + (i % 5) * 2.2;
+      const ph = i * 0.43;
+      tg.strokeStyle = strandCols[i % strandCols.length];
+      tg.lineWidth = 1.4 + (i % 4) * 0.85;
+      tg.beginPath();
+      tg.moveTo(bx, 0);
+      for (let y = 64; y <= 1024; y += 64) {
+        const sx = bx + Math.sin(y * 0.015 + ph) * amp;
+        tg.lineTo(sx, y);
+      }
+      tg.stroke();
+    }
+
+    // Sleek narrow silk sheen band across upper-mid hair
+    const sh = tg.createLinearGradient(0, 0, 0, 1024);
+    for (const [stop, col] of sheenCols) sh.addColorStop(stop, col);
+    tg.fillStyle = sh; tg.fillRect(0, 0, 512, 1024);
+
+    // Alpha-only wispy tip cutout mask (y = 830..1024): cuts organic tapered locks & stray wisps
+    // directly out of the continuous hair texture with ZERO color jump!
+    const mask = document.createElement("canvas");
+    mask.width = 512; mask.height = 1024;
+    const mg = mask.getContext("2d");
+    mg.fillStyle = "#ffffff";
+    mg.fillRect(0, 0, 512, 834);
+    for (let i = 0; i < 82; i++) {
+      const f = i / 81;
+      const cx = 4 + f * 504;
+      const w = 8.5 + ((i * 19) % 9);
+      const len = 64 + ((i * 37) % 122);
+      const sway = Math.sin(i * 1.7) * 12;
+      mg.beginPath();
+      mg.moveTo(cx - w, 824);
+      mg.lineTo(cx + w, 824);
+      mg.quadraticCurveTo(cx + w * 0.42 + sway * 0.5, 836 + len * 0.55, cx + sway, 836 + len);
+      mg.quadraticCurveTo(cx - w * 0.42 + sway * 0.5, 836 + len * 0.55, cx - w, 824);
+      mg.closePath(); mg.fill();
+    }
+    mg.strokeStyle = "#ffffff"; mg.lineCap = "round";
+    for (let i = 0; i < 120; i++) {
+      const cx = 4 + ((i * 31 + 17) % 504);
+      const len = 76 + ((i * 47) % 110);
+      const sway = Math.cos(i * 2.1) * 14;
+      mg.lineWidth = 3.2;
+      mg.beginPath();
+      mg.moveTo(cx, 826);
+      mg.quadraticCurveTo(cx + sway * 0.5, 826 + len * 0.55, cx + sway, 826 + len);
+      mg.stroke();
+    }
+    tg.globalCompositeOperation = "destination-in";
+    tg.drawImage(mask, 0, 0);
+
     g.save();
-    g.beginPath(); g.rect(x0, 0, 256, 512); g.clip();
-    g.clearRect(x0, 416, 256, 96);
-    // Overlapping staggered tapered locks extending smoothly into alpha-cutout zone (y=412..509)
-    for (let i = 0; i < 42; i++) {
-      const f = i / 41;
-      const cx = x0 + 3 + f * 250;
-      const w = 6.5 + ((i * 19) % 7);
-      const len = 34 + ((i * 37) % 58); // natural staggered wispy lengths!
-      const sway = Math.sin(i * 1.9) * 5.5;
-      g.fillStyle = tipColors[i % tipColors.length];
-      g.beginPath();
-      g.moveTo(cx - w, 408);
-      g.lineTo(cx + w, 408);
-      g.quadraticCurveTo(cx + w * 0.45 + sway * 0.5, 416 + len * 0.55, cx + sway, 416 + len);
-      g.quadraticCurveTo(cx - w * 0.45 + sway * 0.5, 416 + len * 0.55, cx - w, 408);
-      g.closePath(); g.fill();
-    }
-    // Fine individual wispy sub-strands for soft PS3-grade hair silhouettes
-    for (let i = 0; i < 64; i++) {
-      const cx = x0 + 2 + ((i * 29 + 11) % 252);
-      const len = 40 + ((i * 43) % 54);
-      const sway = Math.cos(i * 2.3) * 6.0;
-      g.strokeStyle = tipColors[(i + 1) % tipColors.length];
-      g.lineWidth = 2.4; g.lineCap = "round";
-      g.beginPath();
-      g.moveTo(cx, 412);
-      g.quadraticCurveTo(cx + sway * 0.5, 412 + len * 0.55, cx + sway, 412 + len);
-      g.stroke();
-    }
+    g.clearRect(x0, 0, 512, 1024);
+    g.drawImage(tmp, x0, 0);
     g.restore();
   };
 
-  // 1. Glossy dark chestnut/espresso wavy hair with alpha-feathered wispy ends (512, 0, 256, 512)
-  const dhg = g.createLinearGradient(512, 0, 512, 512);
-  dhg.addColorStop(0, "#180d0d"); dhg.addColorStop(0.24, "#3b221d");
-  dhg.addColorStop(0.50, "#4e2f27"); dhg.addColorStop(0.76, "#2d1a16"); dhg.addColorStop(1, "#180e0e");
-  g.fillStyle = dhg; g.fillRect(512, 0, 256, 512);
-  for (let x = 513; x < 768; x += 3) {
-    g.fillStyle = (x % 9 === 0) ? "rgba(148,100,80,0.16)" : (x % 6 === 0) ? "rgba(18,8,10,0.18)" : "rgba(92,56,46,0.12)";
-    g.fillRect(x, 0, 1.4, 512);
-  }
-  const dsh = g.createLinearGradient(512, 0, 512, 512);
-  dsh.addColorStop(0, "rgba(255,220,210,0)"); dsh.addColorStop(0.22, "rgba(255,222,216,0.28)");
-  dsh.addColorStop(0.29, "rgba(255,238,232,0.36)"); dsh.addColorStop(0.40, "rgba(255,210,205,0.04)");
-  dsh.addColorStop(0.68, "rgba(255,212,222,0.14)"); dsh.addColorStop(1, "rgba(10,5,8,0.22)");
-  g.fillStyle = dsh; g.fillRect(512, 0, 256, 512);
-  featherHairTips(512, ["#2a1815", "#3b221c", "#1d100f", "#482a23"]);
+  // 1. Deep glossy dark chocolate-espresso wavy hair (1024, 0, 512, 1024 — matches uploaded_media_2 & 4!)
+  paintHairPanel(
+    1024,
+    [[0.00, "#080404"], [0.22, "#120908"], [0.50, "#1a0e0c"], [0.82, "#150b0a"], [1.00, "#100807"]],
+    ["rgba(56,31,24,0.28)", "rgba(5,2,3,0.42)", "rgba(38,20,16,0.26)", "rgba(86,52,38,0.16)"],
+    [[0.00, "rgba(4,2,3,0.16)"], [0.25, "rgba(255,204,178,0.08)"], [0.30, "rgba(255,222,198,0.15)"], [0.36, "rgba(255,198,174,0.02)"], [0.68, "rgba(255,196,178,0.05)"], [1.00, "rgba(6,3,4,0.10)"]]
+  );
 
-  // 2. Rose-pink money-piece front strands with soft dark espresso roots & alpha-feathered wispy tips (768, 0, 256, 512)
-  const phg = g.createLinearGradient(768, 0, 768, 512);
-  phg.addColorStop(0.00, "#241214"); phg.addColorStop(0.06, "#542230");
-  phg.addColorStop(0.14, "#bf346c"); phg.addColorStop(0.26, "#ee428a");
-  phg.addColorStop(0.62, "#f46ca4"); phg.addColorStop(0.84, "#e87ca8"); phg.addColorStop(1.00, "#c85686");
-  g.fillStyle = phg; g.fillRect(768, 0, 256, 512);
-  for (let x = 769; x < 1024; x += 3) {
-    g.fillStyle = (x % 9 === 0) ? "rgba(255,224,238,0.18)" : (x % 6 === 0) ? "rgba(110,22,58,0.15)" : "rgba(232,114,164,0.12)";
-    g.fillRect(x, 0, 1.4, 512);
-  }
-  const psh = g.createLinearGradient(768, 0, 768, 512);
-  psh.addColorStop(0, "rgba(24,10,14,0.20)"); psh.addColorStop(0.24, "rgba(255,224,238,0.24)");
-  psh.addColorStop(0.36, "rgba(255,240,248,0.34)"); psh.addColorStop(0.50, "rgba(255,190,220,0.04)");
-  psh.addColorStop(1, "rgba(68,12,34,0.18)");
-  g.fillStyle = psh; g.fillRect(768, 0, 256, 512);
-  featherHairTips(768, ["#e874a4", "#f25898", "#cc4c82", "#f688b8"]);
+  // 2. Vivid coral-rose / hot-pink money-piece front strands with crisp strand depth (1536, 0, 512, 1024)
+  paintHairPanel(
+    1536,
+    [[0.00, "#4e142c"], [0.06, "#962252"], [0.16, "#cf3070"], [0.34, "#e44488"], [0.68, "#eb5e98"], [0.88, "#dc568c"], [1.00, "#ba3e72"]],
+    ["rgba(255,222,238,0.28)", "rgba(96,12,46,0.34)", "rgba(232,96,154,0.24)", "rgba(154,28,76,0.24)"],
+    [[0.00, "rgba(28,6,16,0.14)"], [0.24, "rgba(255,224,240,0.12)"], [0.32, "rgba(255,244,250,0.20)"], [0.44, "rgba(255,194,222,0.02)"], [1.00, "rgba(64,10,32,0.12)"]]
+  );
+
+  // Scale 2x for the crisp bottom half (bodice, knit, tartan plaid + lace hem, skin, tattoo, socks, brogues, tome, cloak)
+  g.save();
+  g.scale(2, 2);
 
   // 3 & 4. Librarian cardigan + open ruffled cream blouse
   paintLibrarianBodice(g, cfg);
@@ -730,18 +819,19 @@ function createLisaTex(cfg) {
     g.fillRect(sx, sy, r, r);
   }
   g.strokeStyle = "rgba(218,196,255,0.45)"; g.lineWidth = 4; g.strokeRect(774, 774, 244, 244);
+  g.restore(); // end 2x scale for bottom half
 
   const tex = new THREE.CanvasTexture(c);
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
+  tex.anisotropy = 8;
 
-  // Keep our crisp procedural woven tartan plaid, alpha-cutout lace hem, and embossed gilt tome;
-  // softly blend warm knit tone onto socks from /characters/lisa.jpg without blurring sharp patterns!
+  // Softly blend warm knit tone onto socks from /characters/lisa.jpg (scaled cleanly to 2048 coords)
   loadRefPhoto((img) => {
     g.save();
     g.globalAlpha = 0.22;
-    g.drawImage(img, 240, 646, 36, 48, 256, 768, 128, 256);
+    g.drawImage(img, 240, 646, 36, 48, 512, 1536, 256, 512);
     g.restore();
     tex.needsUpdate = true;
   });
@@ -1051,7 +1141,7 @@ function buildHairCrownAndDetails(g, pinkTint) {
   // Fine 3D silver piercing hardware fitted right onto Lara's sculpted nose & left brow
   const silvUV = [LU.metal[0], LU.metal[1], LU.metal[2] + (LU.metal[3] - LU.metal[2]) * 0.55, LU.metal[3]];
   addRing3D(g, 0.0135, 0.076, 0.117, 0.0046, 0.0011, "x", silvUV, [1.14, 1.18, 1.24], 0.30, 10);
-  for (const [bx, by, bz] of [[0.041, 0.136, 0.095], [0.042, 0.127, 0.096]]) {
+  for (const [bx, by, bz] of [[0.0445, 0.136, 0.092], [0.0455, 0.127, 0.093]]) {
     loft(g, [
       { y: by - 0.0016, rx: 0.0016, rz: 0.0016, cx: bx, cz: bz, v: 0.6 },
       { y: by,          rx: 0.0019, rz: 0.0019, cx: bx, cz: bz, v: 0.8 },
@@ -1059,41 +1149,49 @@ function buildHairCrownAndDetails(g, pinkTint) {
     ], { n: 6, front: silvUV, col: [0.85, 0.88, 0.96], emi: 0.24, cap: "tb" });
   }
 
-  // FULL 28x18 FRONT-TO-BACK CENTER-PARTED 3D HAIR CROWN DOME hugging Lara's subdivided skull (ZERO bald spot!)
+  // FULL 28x18 FRONT-TO-BACK CENTER-PARTED 3D HAIR CROWN DOME hugging Lara's subdivided skull
+  // (sleek oval profile — ZERO cat-ear temple wings, ZERO forehead stripe, ZERO back-of-head ridge!)
+  const smst = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  const darkTint = [0.76, 0.72, 0.74];
   {
     const NU = 28, NV = 18;
     const HP = Array.from({ length: NV + 1 }, () => new Array(NU + 1));
     const HN = Array.from({ length: NV + 1 }, () => new Array(NU + 1));
-    const cy0 = 0.122, cz0 = -0.006;
+    const cz0 = -0.006;
 
     for (let iv = 0; iv <= NV; iv++) {
       const fv = iv / NV;
       for (let iu = 0; iu <= NU; iu++) {
         const u = (iu / NU) * 2 - 1;
         const au = Math.abs(u);
-        const frontArch = (1 - Math.min(1, fv * 2.8)) * (0.09 * Math.exp(-Math.pow(u / 0.24, 2)) - 0.08 * Math.pow(au, 1.2));
-        const beta = 0.39 + frontArch + fv * 3.11;
+        // Natural soft inverted-V center part hairline arching cleanly at center & curving smoothly over temples
+        const frontArch = (1 - Math.min(1, fv * 2.8)) * (0.068 * Math.exp(-Math.pow(u / 0.16, 2)) - 0.065 * Math.pow(au, 1.25));
+        const beta = 0.39 + frontArch + fv * 3.14;
         const sinB = Math.sin(beta), cosB = Math.cos(beta);
-        const maxAlpha = 1.26 + 0.52 * Math.sin(Math.min(1, fv * 1.15) * Math.PI * 0.65);
+        // Smooth continuous maxAlpha wraps gently down temples (zero pink corner tabs, zero skull sliver!)
+        const maxAlpha = 1.32 + 0.32 * Math.sin(Math.min(1, fv * 1.15) * Math.PI * 0.65);
         const alpha = u * maxAlpha;
         const sinA = Math.sin(alpha), cosA = Math.cos(alpha);
 
         const ux = sinA, uy = cosA * sinB, uz = cosA * cosB;
-        // Fitted cleanly 15-20mm outside Lara's real head (ZERO dark skull poking through front crown!)
-        const rx = 0.106 + 0.008 * Math.sin(fv * Math.PI);
-        const ry = 0.126 + 0.006 * (1 - au);
-        const rz = uz > 0 ? 0.122 : 0.126;
+        // Clean clearance outside upper skull (zero dark skull pokethrough at forehead/temples!)
+        const rx = 0.104 + 0.009 * Math.sin(fv * Math.PI);
+        const ry = 0.127 + 0.005 * (1 - au);
+        const rz = uz > 0 ? 0.124 : 0.126;
 
-        const wave = Math.sin(fv * 10.5 + au * 4.5) * 0.0018 * Math.sin(au * Math.PI);
+        const wave = Math.sin(fv * 10.5 + au * 4.5) * 0.0014 * Math.sin(au * Math.PI);
         const topMask = Math.max(0, Math.sin(Math.min(1, fv * 1.25) * Math.PI));
-        const partDip = Math.exp(-Math.pow(u / 0.080, 2)) * 0.0056 * topMask;
-        const partLift = Math.exp(-Math.pow((au - 0.24) / 0.20, 2)) * 0.0054 * topMask;
+        const partDip = Math.exp(-Math.pow(u / 0.062, 2)) * 0.0046 * topMask;
+        const partLift = Math.exp(-Math.pow((au - 0.24) / 0.20, 2)) * 0.0040 * topMask;
 
-        const frontTuck = fv === 0 ? 0.992 : fv === 1 ? 0.982 : 1.0;
+        // Smooth front-forehead & rear-occiput tuck vanishes seamlessly into skin & under back mane!
+        const frontEdgeTuck = 1.0 - (1.0 - smst(0.0, 0.10, fv)) * 0.045;
+        const rearEdgeTuck = 1.0 - smst(0.66, 1.0, fv) * 0.20;
+        const edgeTuck = frontEdgeTuck * rearEdgeTuck;
         HP[iv][iu] = [
-          ux * (rx + wave) * frontTuck,
+          ux * (rx + wave) * edgeTuck,
           0.125 + uy * (ry + partLift - partDip),
-          cz0 + uz * (rz + wave) * frontTuck,
+          cz0 + uz * (rz + wave) * edgeTuck,
         ];
       }
     }
@@ -1111,14 +1209,15 @@ function buildHairCrownAndDetails(g, pinkTint) {
 
     for (let iv = 0; iv < NV; iv++) {
       const fvMid = (iv + 0.5) / NV;
-      const isMoneyPiece = fvMid < 0.25;
+      const isMoneyPiece = fvMid < 0.16;
       const hr = isMoneyPiece ? hp : hd;
-      const tint = isMoneyPiece ? pinkTint : [1.06, 1.02, 1.04];
+      const tint = isMoneyPiece ? pinkTint : darkTint;
+      const emi = isMoneyPiece ? 0.03 : 0.02;
       for (let iu = 0; iu < NU; iu++) {
         const u0 = (iu / NU) * 2 - 1, u1 = ((iu + 1) / NU) * 2 - 1;
         const s0 = Math.abs(u0), s1 = Math.abs(u1);
-        const tv0 = hr[3] - (hr[3] - hr[2]) * (isMoneyPiece ? (0.02 + s0 * 0.62) : (0.06 + s0 * 0.56));
-        const tv1 = hr[3] - (hr[3] - hr[2]) * (isMoneyPiece ? (0.02 + s1 * 0.62) : (0.06 + s1 * 0.56));
+        const tv0 = hr[3] - (hr[3] - hr[2]) * (isMoneyPiece ? (0.14 + s0 * 0.54) : (0.06 + s0 * 0.54));
+        const tv1 = hr[3] - (hr[3] - hr[2]) * (isMoneyPiece ? (0.14 + s1 * 0.54) : (0.06 + s1 * 0.54));
         const tu0 = hr[0] + (hr[1] - hr[0]) * (0.10 + (iv / NV) * 0.80);
         const tu1 = hr[0] + (hr[1] - hr[0]) * (0.10 + ((iv + 1) / NV) * 0.80);
         quadVerts(
@@ -1126,15 +1225,15 @@ function buildHairCrownAndDetails(g, pinkTint) {
           HP[iv][iu], HP[iv][iu + 1], HP[iv + 1][iu + 1], HP[iv + 1][iu],
           HN[iv][iu], HN[iv][iu + 1], HN[iv + 1][iu + 1], HN[iv + 1][iu],
           [tu0, tv0], [tu0, tv1], [tu1, tv1], [tu1, tv0],
-          tint, 0.08
+          tint, emi
         );
       }
     }
   }
 
-  // Lush wavy framing money-piece bangs & dark brunette side waves with alpha-feathered wispy tips
+  // Lush wavy framing money-piece bangs & dark brunette side waves emerging seamlessly FROM INSIDE the crown dome!
   const buildHairStrand = (s, cfgB) => {
-    const { ptsCtrl, wMax, uvReg, tint, phase } = cfgB;
+    const { ptsCtrl, wMax, uvReg, tint, phase, emi = 0.03, rootTaper = 0.35, rootInset = 0.012 } = cfgB;
     const segs = 14, cols = 4;
     const pts = Array.from({ length: segs + 1 }, () => new Array(cols));
     const nms = Array.from({ length: segs + 1 }, () => new Array(cols));
@@ -1145,30 +1244,33 @@ function buildHairCrownAndDetails(g, pinkTint) {
       const bx = mt*mt*mt*p0[0] + 3*mt*mt*f*p1[0] + 3*mt*f*f*p2[0] + f*f*f*p3[0];
       const by = mt*mt*mt*p0[1] + 3*mt*mt*f*p1[1] + 3*mt*f*f*p2[1] + f*f*f*p3[1];
       const bz = mt*mt*mt*p0[2] + 3*mt*mt*f*p1[2] + 3*mt*f*f*p2[2] + f*f*f*p3[2];
-      const waveAmp = Math.max(0, f - 0.18) * 0.0068;
-      const cx = s * bx + s * Math.sin(f * 8.4 + phase) * waveAmp;
+      const waveAmp = Math.max(0, f - 0.24) * 0.0060;
+      const cx = s * bx + s * Math.sin(f * 8.2 + phase) * waveAmp;
       const cy = by;
-      const cz = bz + Math.cos(f * 7.0 + phase) * waveAmp * 0.65;
+      const cz = bz + Math.cos(f * 6.8 + phase) * waveAmp * 0.65;
 
-      const envRoot = Math.min(1, Math.pow(f / 0.18, 0.60));
-      const envTip = Math.pow(Math.max(0, 1 - Math.max(0, (f - 0.55) / 0.45)), 0.72);
-      const w = wMax * (0.28 + 0.72 * envRoot) * (0.14 + 0.86 * envTip);
+      const envRoot = Math.min(1, Math.pow(f / 0.20, 0.55));
+      const envTip = Math.pow(Math.max(0, 1 - Math.max(0, (f - 0.58) / 0.42)), 0.72);
+      const w = wMax * (rootTaper + (1 - rootTaper) * envRoot) * (0.16 + 0.84 * envTip);
 
       const ox0 = cx, oz0 = cz + 0.008;
       const oLen = Math.hypot(ox0, oz0) || 1;
       const ox = ox0 / oLen, oz = oz0 / oLen;
       const tx = oz * s, tz = -ox * s;
 
+      // Tuck root smoothly INSIDE the curved 3D crown dome so blunt top edges NEVER poke out at temples!
+      const inset = (1 - smst(0.0, 0.24, f)) * rootInset;
+
       for (let j = 0; j < cols; j++) {
         const u = (j / (cols - 1)) * 2 - 1;
-        const arch = (1 - u * u) * (0.0048 * (0.45 + 0.55 * envRoot) * (0.3 + 0.7 * envTip));
-        const edgeHug = u * u * 0.0030;
+        const arch = (1 - u * u) * (0.0038 * smst(0.0, 0.22, f) * (0.3 + 0.7 * envTip));
+        const edgeHug = u * u * 0.0026;
         pts[i][j] = [
-          cx + tx * (u * w) + ox * (arch - edgeHug),
-          cy + (1 - f) * (1 - u * u) * 0.002,
-          cz + tz * (u * w) + oz * (arch - edgeHug),
+          cx + tx * (u * w) + ox * (arch - edgeHug - inset),
+          cy + (1 - f) * (1 - u * u) * 0.0012,
+          cz + tz * (u * w) + oz * (arch - edgeHug - inset),
         ];
-        nms[i][j] = norm3(ox + tx * u * 0.42, 0.22 * (1 - f), oz + tz * u * 0.42);
+        nms[i][j] = norm3(ox + tx * u * 0.38, 0.16 * (1 - f), oz + tz * u * 0.38);
       }
     }
 
@@ -1180,58 +1282,113 @@ function buildHairCrownAndDetails(g, pinkTint) {
         const u1 = uvReg[0] + (uvReg[1] - uvReg[0]) * (0.10 + ((j + 1) / (cols - 1)) * 0.80);
         const a = pts[i + 1][j], b = pts[i + 1][j + 1], c = pts[i][j + 1], d = pts[i][j];
         const na = nms[i + 1][j], nb = nms[i + 1][j + 1], nc = nms[i][j + 1], nd = nms[i][j];
-        if (s > 0) quadVerts(g, a, b, c, d, na, nb, nc, nd, [u0, v1], [u1, v1], [u1, v0], [u0, v0], tint, 0.07);
-        else quadVerts(g, b, a, d, c, nb, na, nd, nc, [u0, v1], [u1, v1], [u1, v0], [u0, v0], tint, 0.07);
+        if (s > 0) quadVerts(g, a, b, c, d, na, nb, nc, nd, [u0, v1], [u1, v1], [u1, v0], [u0, v0], tint, emi);
+        else quadVerts(g, b, a, d, c, nb, na, nd, nc, [u0, v1], [u1, v1], [u1, v0], [u0, v0], tint, emi);
       }
     }
   };
 
   for (const s of [-1, 1]) {
-    // Inner pink money-piece emerges flush from center part (ZERO diamond gap!) & sweeps cleanly OUTSIDE outer eye corners!
+    // 6 staggered, softly S-waved layered front pink money-piece strands per side
+    // Every root tucks smoothly INSIDE the 3D crown dome so ZERO blunt corners poke out at temples or top!
+    // 0. Delicate wispy inner forehead/cheek tendril clearing her full eyebrow & barbell!
     buildHairStrand(s, {
       ptsCtrl: [
-        [0.001, 0.215, 0.092],
-        [0.058, 0.180, 0.108],
-        [0.090, 0.102, 0.082],
-        [0.076, -0.026, 0.048],
+        [0.003, 0.218, 0.088],
+        [0.045, 0.184, 0.102],
+        [0.080, 0.114, 0.084],
+        [0.072,  0.012, 0.056],
       ],
-      wMax: 0.023, uvReg: hp, tint: pinkTint, phase: s * 0.25,
+      wMax: 0.012, uvReg: hp, tint: pinkTint, phase: s * 0.4 + 0.1, emi: 0.03, rootTaper: 0.22, rootInset: 0.006,
+    });
+    // 1. Main inner pink curtain money-piece sweeping smoothly outside eyebrow & framing cheek
+    buildHairStrand(s, {
+      ptsCtrl: [
+        [0.010, 0.222, 0.078],
+        [0.056, 0.188, 0.092],
+        [0.088, 0.104, 0.074],
+        [0.080, -0.044, 0.048],
+      ],
+      wMax: 0.018, uvReg: hp, tint: pinkTint, phase: s * 0.9 + 0.5, emi: 0.03, rootTaper: 0.28, rootInset: 0.008,
+    });
+    // 2. Mid-front layered pink wave emerging seamlessly from inside upper temple dome
+    buildHairStrand(s, {
+      ptsCtrl: [
+        [0.034, 0.214, 0.068],
+        [0.070, 0.178, 0.078],
+        [0.094, 0.094, 0.058],
+        [0.088, -0.078, 0.036],
+      ],
+      wMax: 0.020, uvReg: hp, tint: pinkTint, phase: s * 1.4 + 1.1, emi: 0.03, rootTaper: 0.45, rootInset: 0.014,
+    });
+    // 3. Delicate wispy outer-cheek pink tendril
+    buildHairStrand(s, {
+      ptsCtrl: [
+        [0.052, 0.204, 0.054],
+        [0.080, 0.166, 0.060],
+        [0.098, 0.086, 0.042],
+        [0.094, -0.052, 0.024],
+      ],
+      wMax: 0.014, uvReg: hp, tint: pinkTint, phase: s * 2.1 + 1.8, emi: 0.03, rootTaper: 0.45, rootInset: 0.014,
+    });
+    // 4. Outer pink money-piece lock emerging smoothly from inside temple dome
+    buildHairStrand(s, {
+      ptsCtrl: [
+        [0.066, 0.194, 0.036],
+        [0.088, 0.156, 0.040],
+        [0.102, 0.080, 0.024],
+        [0.100, -0.096, 0.012],
+      ],
+      wMax: 0.023, uvReg: hp, tint: pinkTint, phase: s * 1.7 + 2.4, emi: 0.03, rootTaper: 0.55, rootInset: 0.016,
+    });
+    // 5. Lower cheek/shoulder rose highlight lock seamlessly meeting dark brunette side waves
+    buildHairStrand(s, {
+      ptsCtrl: [
+        [0.074, 0.186, 0.018],
+        [0.092, 0.148, 0.020],
+        [0.104, 0.072, 0.008],
+        [0.104, -0.112, -0.002],
+      ],
+      wMax: 0.021, uvReg: hp, tint: [pinkTint[0] * 0.86, pinkTint[1] * 0.80, pinkTint[2] * 0.88], phase: s * 2.5 + 0.9, emi: 0.025, rootTaper: 0.60, rootInset: 0.016,
+    });
+
+    // 4 LUSH OVERLAPPING DARK CHOCOLATE-ESPRESSO WAVY SIDE CURTAINS PER SIDE
+    // (roots tucked 22mm inside curved dome side — ZERO temple seam or top ridge, ZERO ear gap!)
+    buildHairStrand(s, {
+      ptsCtrl: [
+        [0.080, 0.174,  0.000],
+        [0.096, 0.136,  0.000],
+        [0.108, 0.064, -0.010],
+        [0.112, -0.136, -0.022],
+      ],
+      wMax: 0.032, uvReg: hd, tint: darkTint, phase: s * 1.8 + 2.0, emi: 0.02, rootTaper: 0.65, rootInset: 0.022,
     });
     buildHairStrand(s, {
       ptsCtrl: [
-        [0.018, 0.220, 0.044],
-        [0.082, 0.186, 0.092],
-        [0.102, 0.096, 0.058],
-        [0.092, -0.060, 0.036],
+        [0.082, 0.172, -0.024],
+        [0.098, 0.134, -0.026],
+        [0.110, 0.060, -0.038],
+        [0.116, -0.150, -0.050],
       ],
-      wMax: 0.024, uvReg: hp, tint: pinkTint, phase: s * 0.8 + 0.6,
+      wMax: 0.036, uvReg: hd, tint: darkTint, phase: s * 2.3 + 3.1, emi: 0.02, rootTaper: 0.68, rootInset: 0.022,
     });
     buildHairStrand(s, {
       ptsCtrl: [
-        [0.024, 0.222, 0.014],
-        [0.094, 0.180, 0.058],
-        [0.110, 0.088, 0.028],
-        [0.104, -0.088, 0.014],
+        [0.078, 0.182, -0.052],
+        [0.094, 0.138, -0.054],
+        [0.106, 0.056, -0.066],
+        [0.112, -0.162, -0.080],
       ],
-      wMax: 0.026, uvReg: hp, tint: pinkTint, phase: s * 1.3 + 1.2,
+      wMax: 0.040, uvReg: hd, tint: darkTint, phase: s * 2.8 + 1.4, emi: 0.02, rootTaper: 0.72, rootInset: 0.018,
     });
     buildHairStrand(s, {
       ptsCtrl: [
-        [0.028, 0.220, -0.014],
-        [0.102, 0.174, 0.018],
-        [0.116, 0.078, -0.004],
-        [0.120, -0.110, -0.018],
+        [0.070, 0.178, -0.078],
+        [0.086, 0.132, -0.082],
+        [0.098, 0.050, -0.094],
+        [0.104, -0.172, -0.108],
       ],
-      wMax: 0.031, uvReg: hd, tint: [1.08, 1.02, 1.04], phase: s * 1.8 + 2.0,
-    });
-    buildHairStrand(s, {
-      ptsCtrl: [
-        [0.030, 0.216, -0.038],
-        [0.106, 0.168, -0.020],
-        [0.118, 0.070, -0.038],
-        [0.126, -0.124, -0.052],
-      ],
-      wMax: 0.035, uvReg: hd, tint: [1.06, 1.00, 1.02], phase: s * 2.3 + 3.1,
+      wMax: 0.044, uvReg: hd, tint: darkTint, phase: s * 3.1 + 2.7, emi: 0.02, rootTaper: 0.72, rootInset: 0.018,
     });
   }
 }
@@ -1472,11 +1629,11 @@ export function makeLisa(scene, cfgOverrides = null) {
 
   const matSkin = makeMat({ map: tex, ps2: true, rim: [0.68, 0.50, 0.80], spec: [0.22, 18.0] });
   const matGloss = makeMat({ map: tex, ps2: true, double: true, rim: [0.76, 0.66, 0.90], spec: [0.48, 36.0] });
-  const matHair = makeMat({ map: tex, ps2: true, double: true, rim: [0.84, 0.44, 0.72], spec: [0.40, 28.0] });
+  const matHair = makeMat({ map: tex, ps2: true, double: true, rim: [0.24, 0.16, 0.20], spec: [0.16, 48.0] });
   const mats = [matSkin, matGloss, matHair];
 
   const ws = cfg.waistScale, hs = cfg.hipScale, bs = cfg.bustScale;
-  const pinkTint = [0.95 + 0.14 * cfg.pinkIntensity, 0.96, 0.95 + 0.08 * cfg.pinkIntensity];
+  const pinkTint = [0.84 + 0.10 * cfg.pinkIntensity, 0.84, 0.86 + 0.06 * cfg.pinkIntensity];
   const P = LISA_BODY_DATA.pivots;
   const sub3 = (a, b, dy = 0) => [a[0] - b[0], a[1] - b[1] + dy, a[2] - b[2]];
   const smoothstep = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
@@ -1618,29 +1775,40 @@ export function makeLisa(scene, cfgOverrides = null) {
   // Gleaming 3D silver cross (or heart) pendant on fine chain flush against Lara's real torso cleavage!
   mesh(matGloss, (g) => buildPendantOnTorso(g, cfg.pendant, torsoPart.sampleSurfaceZ), torso);
 
-  // 3. Subdivided Lara head nestled cleanly onto neck + proportional freckled face + full 3D hair crown + piercings
+  // 3. 3x Loop-subdivided sculpted head nestled cleanly onto neck + 1024x1024 portrait face + full 3D hair crown
   const headOffset = [P.head[0] - P.torso[0], P.head[1] - P.torso[1] - 0.016, P.head[2] - P.torso[2] - 0.008];
   const headPart = buildLaraPart("head", matSkin, {
     parent: torso,
     pos: headOffset,
     deform: (vx, vy, vz, _nx, _ny, _nz, nv) => {
+      // Sleek sculpted feminine chin, clean mentolabial curve & lifted submental jawline (uploaded_media_1 & 3!)
       for (let i = 0; i < nv; i++) {
-        // Tuck upper scalp slightly inward so skull NEVER pokes through the 3D hair crown dome!
-        if (vy[i] > 0.165) {
-          const t = smoothstep(0.165, 0.215, vy[i]);
-          vx[i] *= (1 - 0.07 * t);
-          vz[i] *= (1 - 0.07 * t);
+        let x = vx[i], y = vy[i], z = vz[i];
+        const ax = Math.abs(x);
+        if (z > -0.005) {
+          if (y < 0.074) {
+            const jawW = 1.0 - smoothstep(0.006, 0.074, y);
+            x *= (1.0 - 0.075 * jawW);
+            const sideJ = smoothstep(0.018, 0.056, ax) * (1.0 - smoothstep(0.018, 0.072, y));
+            z -= sideJ * 0.0070;
+          }
+          // Lift heavy rounded under-chin & carve crisp delicate feminine chin contour
+          if (y < 0.036) {
+            const liftM = (1.0 - smoothstep(-0.008, 0.034, y)) * smoothstep(0.005, 0.055, z);
+            y += liftM * 0.0115;
+            const underCut = (1.0 - smoothstep(0.002, 0.026, y)) * (1.0 - smoothstep(0.068, 0.098, z));
+            z -= underCut * 0.0095;
+            const mento = Math.exp(-Math.pow(x / 0.024, 2)) * Math.exp(-Math.pow((y - 0.034) / 0.008, 2));
+            const tip = Math.exp(-Math.pow(x / 0.018, 2)) * Math.exp(-Math.pow((y - 0.021) / 0.010, 2));
+            z += tip * 0.0045 - mento * 0.0038;
+          }
         }
-        // Gently refine lower jaw/chin sleekness to match real Lisa's heart-shaped chin
-        if (vy[i] < 0.058 && vz[i] > 0.02) {
-          const jt = 1.0 - smoothstep(0.010, 0.058, vy[i]);
-          vx[i] *= (1 - 0.07 * jt);
-        }
+        vx[i] = x; vy[i] = y; vz[i] = z;
       }
     },
     triRegion: (cx, cy, cz) => {
       const a = Math.atan2(cx, cz);
-      if (Math.abs(a) < 1.15 && cy < 0.185 && cy > -0.006 && cz > -0.012) return LU.face;
+      if (Math.abs(a) < 1.56 && cy < 0.186 && cy > -0.032 && cz > -0.052) return LU.face;
       if (cy < 0.075) return LU.skin;
       return LU.hairDark;
     },
@@ -1660,7 +1828,7 @@ export function makeLisa(scene, cfgOverrides = null) {
       }
       return [(reg[0] + reg[1]) * 0.5, (reg[2] + reg[3]) * 0.5];
     },
-    triCol: (reg) => (reg === LU.hairDark ? [1.06, 1.02, 1.04, 0.08] : [1.0, 0.99, 0.99, 0.045]),
+    triCol: (reg) => (reg === LU.hairDark ? [0.76, 0.72, 0.74, 0.02] : [1.0, 0.99, 0.99, 0.045]),
   });
   const head = headPart.mesh;
   head.scale.setScalar(cfg.headScale);
@@ -1906,29 +2074,30 @@ export function makeLisa(scene, cfgOverrides = null) {
     },
   });
 
-  // 7. Two-tone 4-part Tekken hair with back/shoulder capsule collision (ZERO back/shoulder clipping!)
+  // 7. Two-tone 4-part Tekken hair emerging smoothly from upper back crown (ZERO back-of-head ridge or step!)
   const hairMain = new Cloth({
-    cols: 20, rows: 12, ring: false, anchor: head, uv: LU.hairDark, col: [1.08, 1.04, 1.06], stiff: 0.17, len: cfg.hairLen / 10.2, mat: matHair,
+    cols: 20, rows: 12, ring: false, anchor: head, uv: LU.hairDark, col: [0.76, 0.72, 0.74], stiff: 0.17, len: cfg.hairLen / 10.2, mat: matHair,
     rest: (c, r, o) => {
       const f = c / 19 - 0.5, frac = r / 11;
+      const emerge = smoothstep(0.0, 0.20, frac);
       const vTaper = 1 - Math.pow(frac, 1.45) * 0.34;
-      const a = f * (2.25 + frac * 0.50) * vTaper;
+      const a = f * (2.28 + frac * 0.52) * vTaper;
       const wave = Math.sin(frac * 8.4 + Math.abs(f) * 4.4) * 0.015 * Math.min(1, frac * 2.5);
-      const R = 0.096 + frac * 0.088 + wave;
-      const vDrop = (1 - Math.abs(f) * 0.38) * cfg.hairLen * frac;
-      o.set(Math.sin(a) * R, 0.158 - vDrop - frac * 0.056, -Math.cos(a) * R - 0.024 - frac * 0.085);
+      const R = 0.088 + emerge * 0.022 + frac * 0.082 + wave;
+      const vDrop = (1 - Math.abs(f) * 0.36) * cfg.hairLen * frac;
+      o.set(Math.sin(a) * R, 0.192 - vDrop - frac * 0.056, -Math.cos(a) * R - 0.008 - emerge * 0.022 - frac * 0.080);
     },
   });
   const hairTop = new Cloth({
-    cols: 14, rows: 9, ring: false, anchor: head, uv: LU.hairDark, col: [1.10, 1.05, 1.08], stiff: 0.20, len: (cfg.hairLen * 0.84) / 8.0, mat: matHair,
+    cols: 14, rows: 9, ring: false, anchor: head, uv: LU.hairDark, col: [0.78, 0.74, 0.76], stiff: 0.20, len: (cfg.hairLen * 0.84) / 8.0, mat: matHair,
     rest: (c, r, o) => {
       const f = c / 13 - 0.5, frac = r / 8;
-      const a = f * (1.98 + frac * 0.42) * (1 - frac * 0.24);
+      const emerge = smoothstep(0.0, 0.22, frac);
+      const a = f * (2.00 + frac * 0.42) * (1 - frac * 0.24);
       const wave = Math.sin(frac * 6.8 + f * 4.0) * 0.013 * Math.min(1, frac * 2.5);
-      const R = 0.094 + frac * 0.084 + wave;
-      // V-shaped layered salon taper matching hairMain so there is ZERO horizontal mid-back shelf!
-      const vDrop = (1 - Math.abs(f) * 0.48) * (cfg.hairLen * 0.84) * frac;
-      o.set(Math.sin(a) * R, 0.184 - vDrop - frac * 0.038, -Math.cos(a) * R - 0.028 - frac * 0.080);
+      const R = 0.086 + emerge * 0.024 + frac * 0.078 + wave;
+      const vDrop = (1 - Math.abs(f) * 0.44) * (cfg.hairLen * 0.84) * frac;
+      o.set(Math.sin(a) * R, 0.204 - vDrop - frac * 0.038, -Math.cos(a) * R - 0.006 - emerge * 0.026 - frac * 0.076);
     },
   });
   const makePinkLock = (sx) => new Cloth({
