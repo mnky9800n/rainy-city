@@ -158,7 +158,7 @@ export const shared = {
 const VERT = `
 uniform vec2 uRes; uniform vec3 uAmb; uniform vec2 uFog; uniform float uFlash; uniform float uTime;
 uniform vec3 uLPos[${MAXL}]; uniform vec3 uLCol[${MAXL}]; uniform float uLRad[${MAXL}];
-uniform vec3 uTint; uniform vec2 uScroll; uniform vec3 uFall; uniform vec3 uRim;
+uniform vec3 uTint; uniform vec2 uScroll; uniform vec3 uFall; uniform vec3 uRim; uniform float uFogScale;
 attribute vec4 col;
 varying vec3 vCol; varying vec3 vUvw; varying float vFog;
 #ifdef PS2
@@ -179,7 +179,7 @@ void main() {
   vEmi = col.a;
   vUvw = vec3(0.0);
   vec4 p = projectionMatrix * viewMatrix * wp;
-  vFog = clamp((p.w - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);
+  vFog = clamp((p.w - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0) * uFogScale;
   gl_Position = p;
 #else
 #ifdef UNLIT
@@ -203,7 +203,7 @@ void main() {
   vec4 p = projectionMatrix * viewMatrix * wp;
   p.xy = floor(p.xy / p.w * uRes * 0.5 + 0.5) / (uRes * 0.5) * p.w;
   vUvw = vec3((uv + uScroll * uTime) * p.w, p.w);
-  vFog = clamp((p.w - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);
+  vFog = clamp((p.w - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0) * uFogScale;
   gl_Position = p;
 #endif
 }`;
@@ -294,6 +294,7 @@ export function makeMat(o = {}) {
       uSpec: { value: new THREE.Vector2(o.spec ? o.spec[0] : 0.24, o.spec ? o.spec[1] : 22.0) },
       uScroll: { value: new THREE.Vector2(o.scroll ? o.scroll[0] : 0, o.scroll ? o.scroll[1] : 0) },
       uFall: { value: new THREE.Vector3(o.fall ? o.fall[0] : 0, o.fall ? o.fall[1] : 1, o.fall ? o.fall[2] : 0) },
+      uFogScale: { value: o.fogScale !== undefined ? o.fogScale : 1.0 },
     },
     vertexShader: VERT, fragmentShader: FRAG, defines,
     side: o.double || o.unlit || o.dark ? THREE.DoubleSide : THREE.FrontSide,

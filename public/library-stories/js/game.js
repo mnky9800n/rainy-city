@@ -199,7 +199,7 @@ export function loadLevel(i, from = -1, doSave = true) {
   shared.uFogCol.value.setRGB(th.fog[0], th.fog[1], th.fog[2]);
   shared.uFog.value.set(th.fogD[0], th.fogD[1]);
   G.scene.background = shared.uFogCol.value;
-  G.cam.far = th.fogD[1] + 18; G.cam.updateProjectionMatrix();
+  G.cam.far = Math.max(th.fogD[1] + 18, 175); G.cam.updateProjectionMatrix();
   const st = m.objs.find((o) => o.t === "exit" && o.to === from) || m.objs.find((o) => o.t === "start") || m.objs.find((o) => o.t === "exit");
   G.cp = 0; G.cpDir = st.face === undefined ? PI / 2 : st.face;
   const off = st.t === "exit" ? 1.1 : 0;
@@ -1206,8 +1206,9 @@ export function frame(dt) {
   const L = G.lisa, t = (G.time += dt), cam = G.cam;
   shared.uTime.value = t;
 
+  let boltFired = false;
   G.bolt -= dt;
-  if (G.bolt <= 0) { G.bolt = 7 + Math.random() * 14; G.flash = Math.max(G.flash, 1); sfx("thunder"); }
+  if (G.bolt <= 0) { G.bolt = 7 + Math.random() * 14; G.flash = Math.max(G.flash, 1); sfx("thunder"); boltFired = true; }
   G.flash = Math.max(0, G.flash - dt * 2.2);
   shared.uFlash.value = G.flash * (0.6 + 0.4 * Math.sin(t * 50));
 
@@ -1261,4 +1262,5 @@ export function frame(dt) {
   const f = 0.85 + Math.sin(t * 23) * 0.1 + Math.sin(t * 7.1) * 0.05;
   decoMats().flameMat.uniforms.uTint.value.setScalar(f);
   if (G.built.blink) G.built.blink.visible = (t % 2) < 1;
+  if (G.built.exterior) G.built.exterior.update(dt, t, G.flash, boltFired, cam);
 }

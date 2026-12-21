@@ -134,11 +134,12 @@ export function stepIntro(dt) {
   G.shake = Math.max(0, G.shake - dt);
   shared.uFlash.value = G.flash * (0.6 + 0.4 * Math.sin(t * 50));
 
+  let boltNow = false;
   if (idx === 0) {
     // Shot 0: Rainy City Rooftop & Radio Tower establishing sweep
     camPos.set(lerp(14, 30, sm), lerp(12.2, 8.6, sm), lerp(21.5, 16.5, sm));
     lookPos.set(lerp(42, 44, sm), lerp(9.5, 11.2, sm), lerp(-4, 6, sm));
-    if (st > 1.3 && !fired.bolt) { fired.bolt = 1; G.flash = 1.0; sfx("thunder"); }
+    if (st > 1.3 && !fired.bolt) { fired.bolt = 1; G.flash = 1.0; sfx("thunder"); boltNow = true; }
     if (G.boss) { G.boss.y = 8.6 + Math.sin(t * 2) * 0.35; }
   } else if (idx === 1) {
     // Shot 1: Main Library intrusion — low sweep past reading tables toward Mephistopheles & cultists
@@ -180,6 +181,7 @@ export function stepIntro(dt) {
   cam.position.set(camPos.x + (Math.random() - 0.5) * sh, camPos.y + (Math.random() - 0.5) * sh, camPos.z + (Math.random() - 0.5) * sh);
   cam.lookAt(lookPos);
   cam.updateMatrixWorld();
+  if (G.built && G.built.exterior) G.built.exterior.update(dt, t, G.flash, boltNow, cam);
 
   // Light selection around camera/focus
   const P = shared.uLPos.value, C = shared.uLCol.value, R = shared.uLRad.value;

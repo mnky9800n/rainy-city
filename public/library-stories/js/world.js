@@ -5,10 +5,11 @@
 // props (circulation desks, CRTs, card catalogs, neon signs, posters, lamps).
 
 import { THREE, T, Geo, makeMat, rainTex, LIT, rng, tileOf, part } from "./gfx.js";
+import { buildExterior, buildRoofLightning } from "./exterior.js";
 
 export const EMPTY = 0, WALL = 1, BOOK = 2, ONEWAY = 3, SPIKE = 4;
 const BRICK = 5, STONE = 6, PLASTER = 7, EVIL = 8, METAL = 9, CARPET = 10, PARQUET = 11, CONCRETE = 12, TILES = 13, CEIL = 14, PANEL = 16, FLESH = 17;
-export const STEP1 = 18, STEP2 = 19, SLAB = 20, RAIL = 21, TABLE = 22;
+export const STEP1 = 18, STEP2 = 19, SLAB = 20, RAIL = 21, TABLE = 22, GLASS = 23, EXT_AIR = 24;
 export const isSolid = (c) => c !== EMPTY && c !== ONEWAY && c !== SPIKE;
 export const isFullBlock = (c) => isSolid(c) && c !== STEP1 && c !== STEP2 && c !== SLAB && c !== RAIL && c !== TABLE;
 export function blockTop(c) {
@@ -236,6 +237,78 @@ function plan(rows, things, o) {
     m.objs.push(ob);
   }
   m.secrets = secrets;
+
+  // Detect exterior-facing windows, strip unused outer-wall rock padding into
+  // EXT_AIR, and carve solid-collision see-through GLASS apertures.
+  const extWins = [];
+  for (const ob of m.objs) {
+    if (ob.t !== "win" || ob.n < 0) continue;
+    const wpx = Math.floor((ob.x + 0.5) / SC), wpz = Math.floor(ob.z / SC);
+    const ox = -NRM[ob.n][0], oz = -NRM[ob.n][1];
+    let cx = wpx + ox, cz = wpz + oz, clear = true;
+    while (cx >= 0 && cx < PW && cz >= 0 && cz < PD) {
+      if (at(cx, cz)) { clear = false; break; }
+      cx += ox; cz += oz;
+    }
+    if (clear) extWins.push({ ob, wpx, wpz, ox, oz });
+  }
+  if (extWins.length) {
+    m.hasExt = true;
+    const nearRoom = new Uint8Array(W * D);
+    for (let pz = 0; pz < PD; pz++) for (let px = 0; px < PW; px++) {
+      if (!kind[px + pz * PW]) continue;
+      const x0 = Math.max(0, px * SC - 1), x1 = Math.min(W - 1, (px + 1) * SC);
+      const z0 = Math.max(0, pz * SC - 1), z1 = Math.min(D - 1, (pz + 1) * SC);
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) nearRoom[x + z * W] = 1;
+    }
+    const extVis = new Uint8Array(W * D), q = [];
+    const pushExt = (x, z) => {
+      const idx = x + z * W;
+      if (!nearRoom[idx] && !extVis[idx]) { extVis[idx] = 1; q.push(idx); }
+    };
+    for (let x = 0; x < W; x++) { pushExt(x, 0); pushExt(x, D - 1); }
+    for (let z = 0; z < D; z++) { pushExt(0, z); pushExt(W - 1, z); }
+    for (let qi = 0; qi < q.length; qi++) {
+      const idx = q[qi], x = idx % W, z = (idx / W) | 0;
+      if (x > 0) pushExt(x - 1, z);
+      if (x + 1 < W) pushExt(x + 1, z);
+      if (z > 0) pushExt(x, z - 1);
+      if (z + 1 < D) pushExt(x, z + 1);
+    }
+    for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+      if (!extVis[x + z * W]) continue;
+      for (let y = 0; y < H; y++) m.g[x + W * (z + D * y)] = EXT_AIR;
+    }
+    const gAt = (x, y, z) => m.g[x + W * (z + D * y)];
+    for (const { ob, wpx, wpz, ox, oz } of extWins) {
+      const tx = Math.abs(oz), tz = Math.abs(ox);
+      const wx = wpx * SC + 1 + ox * 2, wz = wpz * SC + 1 + oz * 2;
+      const tall = (ob.c - ob.f) >= 8;
+      const y0 = ob.f + 1, y1 = Math.min(ob.c - 1, ob.f + (tall ? 8 : 4));
+      const canSpan = (hw) => {
+        for (let s = -hw; s <= hw; s++) {
+          const vx = wx + tx * s, vz = wz + tz * s;
+          if (vx < 1 || vx >= W - 1 || vz < 1 || vz >= D - 1) return false;
+          for (let y = y0; y < y1; y++) {
+            const wc = gAt(vx, y, vz);
+            if (wc === EMPTY || wc === EXT_AIR) return false;
+            if (gAt(vx + ox, y, vz + oz) !== EXT_AIR) return false;
+            if (gAt(vx - ox, y, vz - oz) !== EMPTY) return false;
+          }
+        }
+        return true;
+      };
+      const hw = ((tall || ob.n === 1) && canSpan(2)) ? 2 : canSpan(1) ? 1 : 0;
+      if (hw > 0) {
+        for (let s = -hw; s <= hw; s++) {
+          const vx = wx + tx * s, vz = wz + tz * s;
+          for (let y = y0; y < y1; y++) m.g[vx + W * (vz + D * y)] = GLASS;
+        }
+        ob.win = { wx, wz, ox, oz, tx, tz, hw, y0, y1 };
+      }
+    }
+  }
+
   // cf and cc: standing height and ceiling per (x, z) column for validator and bots.
   m.cf = new Int8Array(W * D).fill(-1); m.cc = new Int8Array(W * D);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
@@ -271,13 +344,13 @@ const THEMES = {
 function hub() {
   const m = plan([
     "##############################",
-    "#;;;x;;;;c;;;;;a;;;;;i;;;;yH4#",
-    "#;;;L;;;;;;;;;;;;;;;L;;;;;;;##",
+    "#;;;x;;W;c;;W;;a;;W;;i;W;;yH4#",
+    "#W;;L;;;;;;;;;;;;;;;L;;;;;;;##",
     "#;;;;;;;;;;;;;;;;;;;;;c;;;r;;#",
-    "#####;;;P;;;;;L;;;;;P;;;;;;;;#",
+    "#####;;;P;;;;;L;;;;;P;;;;;;;W#",
     "#,n,#;;;;;t;;;;;;;;;;;;;P;;L;#",
     "#,d,.q;;;;;;;%%s;;i;;;;;;;;;;#",
-    "#?###;;;L;;;;;p;;$;;;L;;;;;;;#",
+    "#?###;;;L;;;;;p;;$;;;L;;;;;;W#",
     "#g###;;;c;;;;;;;;c;;;;;;;;a;;#",
     "#####;;;b;BBB;;;;BBB;b;;;;;;;#",
     "#1A..u;;;;L;;;;K;;;L;;;;;;%#?#",
@@ -287,7 +360,7 @@ function hub() {
     "#.E..;;;c;;;;;;;;;;;c;;;;.D..#",
     "#####;W;;;W;;+;;;+;;W;;;W#####",
     "############......############",
-    "############.q.hS.############",
+    "############Wq.hSW############",
     "############..W...############",
     "##############################",
   ], {
@@ -321,7 +394,7 @@ function hub() {
 function burnt() {
   const m = plan([
     "##############################",
-    "#::::#;;c;;;;i;;;P;;;;;L;;r;;#",
+    "#::::#;;c;;W;i;;;P;;W;;L;;r;;#",
     "#:I:.;;;;L;;;;a;;;;;;P;;;;;;;#",
     "#:j:#;^^^^^^^^^^^####;;;a;;;;#",
     "##:##;^;;w;;^^^^^####;;;;;;;;#",
@@ -550,8 +623,9 @@ export function buildLevel(L) {
   const group = new THREE.Group(), lights = [];
   const vox = (x, y, z) => G[x + W * (z + D * y)];
   const inside = (x, y, z) => x >= 0 && x < W && y >= 0 && y < H && z >= 0 && z < D;
-  const occ = (x, y, z) => (inside(x, y, z) ? (isFullBlock(vox(x, y, z)) ? 1 : 0) : (!sky || y < 0 ? 1 : 0));
-  const open = (x, y, z) => (inside(x, y, z) ? !isFullBlock(vox(x, y, z)) : sky && y >= H);
+  const isOpaque = (c) => isFullBlock(c) && c !== GLASS && c !== EXT_AIR;
+  const occ = (x, y, z) => (inside(x, y, z) ? (isOpaque(vox(x, y, z)) ? 1 : 0) : (!sky || y < 0 ? 1 : 0));
+  const open = (x, y, z) => (inside(x, y, z) ? !isOpaque(vox(x, y, z)) : sky && y >= H);
   const nx = Math.ceil(W / 16), nChunks = nx * Math.ceil(D / 16);
   const lit = [], glow = [], rain = [];
   for (let i = 0; i < nChunks; i++) { lit.push(new Geo()); glow.push(new Geo()); rain.push(new Geo()); }
@@ -572,7 +646,7 @@ export function buildLevel(L) {
 
   for (let y = 0; y < H; y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const c = vox(x, y, z);
-    if (c === EMPTY) continue;
+    if (c === EMPTY || c === GLASS || c === EXT_AIR) continue;
     const g = lit[ch(x, z)];
     if (c === ONEWAY) {
       const same = (dx, dz) => inside(x + dx, y, z + dz) && vox(x + dx, y, z + dz) === ONEWAY;
@@ -594,51 +668,52 @@ export function buildLevel(L) {
       } else for (let k = 0; k < 2; k++) g.tube({ n: 4, y0: y, y1: y + 0.8, r0: [0.2, 0.2], r1: [0.01, 0.01], c0: [x + 0.28 + k * 0.44, z + 0.3 + k * 0.4], cell: T.tower, col: [0.9, 0.3, 0.3] });
     } else {
       const m = MAT[c] || MAT[WALL], k = c === METAL ? 0.65 : 0.94, X = x + 1, Y = y + 1, Z = z + 1;
-      const side = (u) => at(m[0], u, y);
+      const side = (u, nc) => at(nc === EXT_AIR ? T.brickBig : nc === GLASS ? T.wood : m[0], u, y);
+      const faceK = (nc) => (nc === EXT_AIR ? k * 0.62 : nc === GLASS ? k * 0.78 : k);
       // +Z face
       if (open(x, y, z + 1)) {
-        const zf = z + 1;
-        g.quadAO([x, y, Z], [X, y, Z], [X, Y, Z], [x, Y, Z], side(x), [
-          aoCol(k, occ(x - 1, y, zf), occ(x, y - 1, zf), occ(x - 1, y - 1, zf)),
-          aoCol(k, occ(x + 1, y, zf), occ(x, y - 1, zf), occ(x + 1, y - 1, zf)),
-          aoCol(k, occ(x + 1, y, zf), occ(x, y + 1, zf), occ(x + 1, y + 1, zf)),
-          aoCol(k, occ(x - 1, y, zf), occ(x, y + 1, zf), occ(x - 1, y + 1, zf)),
+        const zf = z + 1, nc = inside(x, y, zf) ? vox(x, y, zf) : EMPTY, fk = faceK(nc);
+        g.quadAO([x, y, Z], [X, y, Z], [X, Y, Z], [x, Y, Z], side(x, nc), [
+          aoCol(fk, occ(x - 1, y, zf), occ(x, y - 1, zf), occ(x - 1, y - 1, zf)),
+          aoCol(fk, occ(x + 1, y, zf), occ(x, y - 1, zf), occ(x + 1, y - 1, zf)),
+          aoCol(fk, occ(x + 1, y, zf), occ(x, y + 1, zf), occ(x + 1, y + 1, zf)),
+          aoCol(fk, occ(x - 1, y, zf), occ(x, y + 1, zf), occ(x - 1, y + 1, zf)),
         ]);
       }
       // -Z face
       if (open(x, y, z - 1)) {
-        const zb = z - 1;
-        g.quadAO([X, y, z], [x, y, z], [x, Y, z], [X, Y, z], side(-x - 1), [
-          aoCol(k, occ(x + 1, y, zb), occ(x, y - 1, zb), occ(x + 1, y - 1, zb)),
-          aoCol(k, occ(x - 1, y, zb), occ(x, y - 1, zb), occ(x - 1, y - 1, zb)),
-          aoCol(k, occ(x - 1, y, zb), occ(x, y + 1, zb), occ(x - 1, y + 1, zb)),
-          aoCol(k, occ(x + 1, y, zb), occ(x, y + 1, zb), occ(x + 1, y + 1, zb)),
+        const zb = z - 1, nc = inside(x, y, zb) ? vox(x, y, zb) : EMPTY, fk = faceK(nc);
+        g.quadAO([X, y, z], [x, y, z], [x, Y, z], [X, Y, z], side(-x - 1, nc), [
+          aoCol(fk, occ(x + 1, y, zb), occ(x, y - 1, zb), occ(x + 1, y - 1, zb)),
+          aoCol(fk, occ(x - 1, y, zb), occ(x, y - 1, zb), occ(x - 1, y - 1, zb)),
+          aoCol(fk, occ(x - 1, y, zb), occ(x, y + 1, zb), occ(x - 1, y + 1, zb)),
+          aoCol(fk, occ(x + 1, y, zb), occ(x, y + 1, zb), occ(x + 1, y + 1, zb)),
         ]);
       }
       // +X face
       if (open(x + 1, y, z)) {
-        const xr = x + 1;
-        g.quadAO([X, y, Z], [X, y, z], [X, Y, z], [X, Y, Z], side(-z - 1), [
-          aoCol(k, occ(xr, y, z + 1), occ(xr, y - 1, z), occ(xr, y - 1, z + 1)),
-          aoCol(k, occ(xr, y, z - 1), occ(xr, y - 1, z), occ(xr, y - 1, z - 1)),
-          aoCol(k, occ(xr, y, z - 1), occ(xr, y + 1, z), occ(xr, y + 1, z - 1)),
-          aoCol(k, occ(xr, y, z + 1), occ(xr, y + 1, z), occ(xr, y + 1, z + 1)),
+        const xr = x + 1, nc = inside(xr, y, z) ? vox(xr, y, z) : EMPTY, fk = faceK(nc);
+        g.quadAO([X, y, Z], [X, y, z], [X, Y, z], [X, Y, Z], side(-z - 1, nc), [
+          aoCol(fk, occ(xr, y, z + 1), occ(xr, y - 1, z), occ(xr, y - 1, z + 1)),
+          aoCol(fk, occ(xr, y, z - 1), occ(xr, y - 1, z), occ(xr, y - 1, z - 1)),
+          aoCol(fk, occ(xr, y, z - 1), occ(xr, y + 1, z), occ(xr, y + 1, z - 1)),
+          aoCol(fk, occ(xr, y, z + 1), occ(xr, y + 1, z), occ(xr, y + 1, z + 1)),
         ]);
       }
       // -X face
       if (open(x - 1, y, z)) {
-        const xl = x - 1;
-        g.quadAO([x, y, z], [x, y, Z], [x, Y, Z], [x, Y, z], side(z), [
-          aoCol(k, occ(xl, y, z - 1), occ(xl, y - 1, z), occ(xl, y - 1, z - 1)),
-          aoCol(k, occ(xl, y, z + 1), occ(xl, y - 1, z), occ(xl, y - 1, z + 1)),
-          aoCol(k, occ(xl, y, z + 1), occ(xl, y + 1, z), occ(xl, y + 1, z + 1)),
-          aoCol(k, occ(xl, y, z - 1), occ(xl, y + 1, z), occ(xl, y + 1, z - 1)),
+        const xl = x - 1, nc = inside(xl, y, z) ? vox(xl, y, z) : EMPTY, fk = faceK(nc);
+        g.quadAO([x, y, z], [x, y, Z], [x, Y, Z], [x, Y, z], side(z, nc), [
+          aoCol(fk, occ(xl, y, z - 1), occ(xl, y - 1, z), occ(xl, y - 1, z - 1)),
+          aoCol(fk, occ(xl, y, z + 1), occ(xl, y - 1, z), occ(xl, y - 1, z + 1)),
+          aoCol(fk, occ(xl, y, z + 1), occ(xl, y + 1, z), occ(xl, y + 1, z + 1)),
+          aoCol(fk, occ(xl, y, z - 1), occ(xl, y + 1, z), occ(xl, y + 1, z - 1)),
         ]);
       }
       // +Y floor face
       if (open(x, y + 1, z)) {
-        const yt = y + 1, fk = k / 0.94;
-        g.quadAO([x, Y, Z], [X, Y, Z], [X, Y, z], [x, Y, z], at(m[1], x, z), [
+        const yt = y + 1, nc = inside(x, yt, z) ? vox(x, yt, z) : EMPTY, fk = (nc === GLASS ? k * 0.85 : k / 0.94);
+        g.quadAO([x, Y, Z], [X, Y, Z], [X, Y, z], [x, Y, z], at(nc === GLASS ? T.wood : m[1], x, z), [
           aoCol(fk, occ(x - 1, yt, z), occ(x, yt, z + 1), occ(x - 1, yt, z + 1)),
           aoCol(fk, occ(x + 1, yt, z), occ(x, yt, z + 1), occ(x + 1, yt, z + 1)),
           aoCol(fk, occ(x + 1, yt, z), occ(x, yt, z - 1), occ(x + 1, yt, z - 1)),
@@ -647,8 +722,8 @@ export function buildLevel(L) {
       }
       // -Y ceiling face
       if (open(x, y - 1, z)) {
-        const yb = y - 1, ck = k * 0.88;
-        g.quadAO([x, y, z], [X, y, z], [X, y, Z], [x, y, Z], at(m[2], x, z), [
+        const yb = y - 1, nc = inside(x, yb, z) ? vox(x, yb, z) : EMPTY, ck = k * 0.88;
+        g.quadAO([x, y, z], [X, y, z], [X, y, Z], [x, y, Z], at(nc === GLASS ? T.wood : m[2], x, z), [
           aoCol(ck, occ(x - 1, yb, z), occ(x, yb, z - 1), occ(x - 1, yb, z - 1)),
           aoCol(ck, occ(x + 1, yb, z), occ(x, yb, z - 1), occ(x + 1, yb, z - 1)),
           aoCol(ck, occ(x + 1, yb, z), occ(x, yb, z + 1), occ(x + 1, yb, z + 1)),
@@ -762,10 +837,45 @@ export function buildLevel(L) {
       lights.push({ x: x + 0.5, y: o.f + 2.2, z: o.z, r: 1.25, g: 0.2, b: 0.1, rad: 12, flick: 1 });
     } else if (o.n < 0) continue;
     else if (o.t === "win") {
-      const w = tall ? 3.4 : 2.4, h = tall ? 5.1 : 2.6, y = o.f + (tall ? 1.6 : 1.1), p = out(o, 1.5);
-      wq(g, o, y, w, h, 0.02, T.window, [0.9, 0.9, 1], 0.85);
-      wq(rain[k], o, y, w, h, 0.06, T.white, [0.5, 0.6, 0.9], 1, [x / 4, x / 4 + 1, y / 4, y / 4 + 1.5]);
-      lights.push({ x: p[0], y: y + h / 2, z: p[1], r: 0.14, g: 0.18, b: 0.42, rad: 11, flick: 0 });
+      if (o.win) {
+        // Real see-through exterior library window: recessed wood sill, lintel,
+        // jamb trim, dark mullions, and subtle rain-streaked glass pane.
+        const w = o.win, span = w.hw * 2 + 1, wh = w.y1 - w.y0, p = out(o, 1.5);
+        const frameCol = shade(0.52), sillCol = shade(0.72), mulCol = shade(0.42);
+        const xMin = w.tx ? w.wx - w.hw : w.wx, xMax = w.tx ? w.wx + w.hw + 1 : w.wx + 1;
+        const zMin = w.tz ? w.wz - w.hw : w.wz, zMax = w.tz ? w.wz + w.hw + 1 : w.wz + 1;
+        // Protruding carved wooden sill & top lintel
+        const sx0 = w.tx ? xMin - 0.14 : xMin - 0.16, sx1 = w.tx ? xMax + 0.14 : xMax + 0.16;
+        const sz0 = w.tz ? zMin - 0.14 : zMin - 0.16, sz1 = w.tz ? zMax + 0.14 : zMax + 0.16;
+        g.box(sx0, w.y0 - 0.06, sz0, sx1, w.y0 + 0.14, sz1, { cell: T.wood, col: sillCol });
+        g.box(sx0, w.y1 - 0.16, sz0, sx1, w.y1 + 0.06, sz1, { cell: T.wood, col: frameCol });
+        // Side frame trim + centered gothic mullions
+        const midX = (xMin + xMax) / 2, midZ = (zMin + zMax) / 2;
+        const mThick = 0.09, mDepth = 0.14;
+        if (w.tx) {
+          g.box(xMin, w.y0 + 0.14, midZ - mDepth, xMin + 0.16, w.y1 - 0.16, midZ + mDepth, { cell: T.wood, col: frameCol });
+          g.box(xMax - 0.16, w.y0 + 0.14, midZ - mDepth, xMax, w.y1 - 0.16, midZ + mDepth, { cell: T.wood, col: frameCol });
+          const vBars = span >= 5 ? [xMin + span / 3, xMin + (span * 2) / 3] : [midX];
+          for (const bx of vBars) g.box(bx - mThick * 0.6, w.y0 + 0.14, midZ - mDepth * 0.7, bx + mThick * 0.6, w.y1 - 0.16, midZ + mDepth * 0.7, { cell: T.wood, col: mulCol });
+          const hBars = wh >= 6 ? [w.y0 + wh * 0.42, w.y0 + wh * 0.76] : [w.y0 + wh * 0.56];
+          for (const by of hBars) g.box(xMin + 0.14, by - mThick * 0.6, midZ - mDepth * 0.7, xMax - 0.14, by + mThick * 0.6, midZ + mDepth * 0.7, { cell: T.wood, col: mulCol });
+          rain[k].quad([xMin + 0.14, w.y0 + 0.14, midZ], [xMax - 0.14, w.y0 + 0.14, midZ], [xMax - 0.14, w.y1 - 0.14, midZ], [xMin + 0.14, w.y1 - 0.14, midZ], T.white, [0.11, 0.16, 0.30], 1, [xMin / 2.2, xMax / 2.2, w.y0 / 2.2, w.y1 / 2.2]);
+        } else {
+          g.box(midX - mDepth, w.y0 + 0.14, zMin, midX + mDepth, w.y1 - 0.16, zMin + 0.16, { cell: T.wood, col: frameCol });
+          g.box(midX - mDepth, w.y0 + 0.14, zMax - 0.16, midX + mDepth, w.y1 - 0.16, zMax, { cell: T.wood, col: frameCol });
+          const vBars = span >= 5 ? [zMin + span / 3, zMin + (span * 2) / 3] : [midZ];
+          for (const bz of vBars) g.box(midX - mDepth * 0.7, w.y0 + 0.14, bz - mThick * 0.6, midX + mDepth * 0.7, w.y1 - 0.16, bz + mThick * 0.6, { cell: T.wood, col: mulCol });
+          const hBars = wh >= 6 ? [w.y0 + wh * 0.42, w.y0 + wh * 0.76] : [w.y0 + wh * 0.56];
+          for (const by of hBars) g.box(midX - mDepth * 0.7, by - mThick * 0.6, zMin + 0.14, midX + mDepth * 0.7, by + mThick * 0.6, zMax - 0.14, { cell: T.wood, col: mulCol });
+          rain[k].quad([midX, w.y0 + 0.14, zMin + 0.14], [midX, w.y0 + 0.14, zMax - 0.14], [midX, w.y1 - 0.14, zMax - 0.14], [midX, w.y1 - 0.14, zMin + 0.14], T.white, [0.11, 0.16, 0.30], 1, [zMin / 2.2, zMax / 2.2, w.y0 / 2.2, w.y1 / 2.2]);
+        }
+        lights.push({ x: p[0], y: (w.y0 + w.y1) / 2, z: p[1], r: 0.16, g: 0.22, b: 0.48, rad: 12, flick: 0 });
+      } else {
+        const w = tall ? 3.4 : 2.4, h = tall ? 5.1 : 2.6, y = o.f + (tall ? 1.6 : 1.1), p = out(o, 1.5);
+        wq(g, o, y, w, h, 0.02, T.window, [0.9, 0.9, 1], 0.85);
+        wq(rain[k], o, y, w, h, 0.06, T.white, [0.5, 0.6, 0.9], 1, [x / 4, x / 4 + 1, y / 4, y / 4 + 1.5]);
+        lights.push({ x: p[0], y: y + h / 2, z: p[1], r: 0.14, g: 0.18, b: 0.42, rad: 11, flick: 0 });
+      }
     } else if (o.t === "poster") {
       // Framed Dewey Decimal poster (uses T.poster!)
       wq(g, o, o.f + 1.35, 1.3, 1.75, 0.04, T.wood, shade(0.55));
@@ -795,7 +905,7 @@ export function buildLevel(L) {
   }
   if (th.rain) rainOver(group, W, D, 1400, fallMat);
 
-  let blink = null;
+  let blink = null, exterior = null;
   if (sky) {
     // Seamless 16-sided skyline cylinder around the roof (no harsh box corners).
     const g = new Geo(), up = part(T.skyline, 0, 0, 1, 0.03), C = [0.78, 0.78, 0.88];
@@ -819,6 +929,9 @@ export function buildLevel(L) {
     bg.quad([46, 23.6, -15.7], [46, 23.6, -12.3], [46, 27, -12.3], [46, 27, -15.7], T.glow, [1, 0.1, 0.06], 1);
     blink = new THREE.Mesh(bg.build(), flameMat); group.add(blink);
     rainOver(group, W, D, 900, fallMat);
+    exterior = buildRoofLightning(group, W, D);
+  } else if (map.hasExt) {
+    exterior = buildExterior(group, map, L.theme);
   }
-  return { group, lights, blink, theme: th };
+  return { group, lights, blink, exterior, theme: th };
 }
