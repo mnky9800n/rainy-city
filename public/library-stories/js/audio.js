@@ -1,9 +1,28 @@
 // Sound. Rain and thunder are the city's own recordings; combat impacts,
-// spells, and the ambient drone are layered in Web Audio with zero audio files.
+// spells, and the atmospheric rainy midnight library score (reverb piano/celesta
+// motifs and warm dark string/organ swells) are synthesized in Web Audio.
 
-let ctx = null, master = null, noiseBuf = null, rainEl = null, thunderEl = null, echo = null;
+let ctx = null, master = null, musicBus = null, reverb = null, noiseBuf = null, rainEl = null, thunderEl = null, echo = null;
 let muted = false, mood = 0, step = 0, nextT = 0, timer = 0;
 const last = {};
+
+// Synthesizes a lush 2.8-second dark stone-hall reverb impulse response (no audio file needed).
+function makeHallIR(ac, dur = 2.8, decay = 2.6) {
+  const len = Math.floor(ac.sampleRate * dur);
+  const buf = ac.createBuffer(2, len, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const out = buf.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / len;
+      const env = Math.pow(1 - t, decay) * (1 - Math.exp(-i / (ac.sampleRate * 0.015)));
+      // Gentle one-pole lowpass so the hall tail sounds like warm stone & wood shelves, not bright hiss
+      lp = lp * 0.72 + (Math.random() * 2 - 1) * 0.28;
+      out[i] = lp * env;
+    }
+  }
+  return buf;
+}
 
 export function audioStart() {
   if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
@@ -15,11 +34,23 @@ export function audioStart() {
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   echo = ctx.createDelay(1); echo.delayTime.value = 0.43;
-  const fb = ctx.createGain(); fb.gain.value = 0.38;
-  echo.connect(fb).connect(echo); echo.connect(master);
-  rainEl = new Audio("/rain.mp3"); rainEl.loop = true; rainEl.volume = 0.3; rainEl.play().catch(() => {});
-  thunderEl = new Audio("/thunder.mp3"); thunderEl.volume = 0.45;
-  nextT = ctx.currentTime + 0.5;
+  const fb = ctx.createGain(); fb.gain.value = 0.36;
+  const echoLP = ctx.createBiquadFilter(); echoLP.type = "lowpass"; echoLP.frequency.value = 2400;
+  echo.connect(echoLP).connect(fb).connect(echo); echoLP.connect(master);
+
+  // Warm atmospheric music bus: gentle lowpass + synthesized stone-hall Convolver reverb
+  musicBus = ctx.createGain(); musicBus.gain.value = 0.92;
+  const dry = ctx.createGain(); dry.gain.value = 0.42;
+  const wet = ctx.createGain(); wet.gain.value = 0.78;
+  reverb = ctx.createConvolver();
+  reverb.buffer = makeHallIR(ctx, 2.8, 2.7);
+  const hallLP = ctx.createBiquadFilter(); hallLP.type = "lowpass"; hallLP.frequency.value = 1850;
+  musicBus.connect(dry).connect(master);
+  musicBus.connect(reverb).connect(hallLP).connect(wet).connect(master);
+
+  rainEl = new Audio("/rain.mp3"); rainEl.loop = true; rainEl.volume = 0.34; rainEl.play().catch(() => {});
+  thunderEl = new Audio("/thunder.mp3"); thunderEl.volume = 0.42;
+  nextT = ctx.currentTime + 0.6;
   timer = setInterval(music, 250);
 }
 
@@ -117,23 +148,118 @@ export function sfx(name) {
   if (S[name]) S[name]();
 }
 
-function pad(type, f, dur, vol, delay, out = master) {
-  const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = type; o.frequency.value = f;
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.45); g.gain.linearRampToValueAtTime(0, t + dur);
-  o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.05);
+// Atmospheric rainy midnight gothic library score (Silent Hill / RE save-room vibe).
+// Zero constant low hum: velvety filtered string/organ swells in D minor / D Dorian
+// plus sparse echoing upright-piano / celesta phrases that leave room for the rain.
+function warmVoice(f, dur, vol, delay, cut = 720, detune = 4) {
+  const t = ctx.currentTime + delay;
+  const filt = ctx.createBiquadFilter();
+  filt.type = "lowpass"; filt.frequency.setValueAtTime(cut * 0.55, t);
+  filt.frequency.linearRampToValueAtTime(cut, t + dur * 0.42);
+  filt.frequency.linearRampToValueAtTime(cut * 0.45, t + dur);
+  filt.Q.value = 0.7;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + Math.min(2.6, dur * 0.38));
+  g.gain.setValueAtTime(vol * 0.85, t + dur * 0.65);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  filt.connect(g).connect(musicBus);
+  for (const dt of [-detune, detune]) {
+    const o = ctx.createOscillator();
+    o.type = "triangle"; o.frequency.value = f; o.detune.value = dt;
+    o.connect(filt); o.start(t); o.stop(t + dur + 0.08);
+  }
 }
-const LOW = [36.71, 36.71, 38.89, 32.7], AIR = [293.66, 311.13, 349.23, 440, 466.16];
+
+// Soft upright-piano / celesta bell note sent into the stone-hall reverb + gentle delay.
+function pianoNote(f, dur, vol, delay, bright = 1700) {
+  const t = ctx.currentTime + delay;
+  const filt = ctx.createBiquadFilter();
+  filt.type = "lowpass";
+  filt.frequency.setValueAtTime(bright, t);
+  filt.frequency.exponentialRampToValueAtTime(Math.max(260, bright * 0.28), t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.018);
+  g.gain.exponentialRampToValueAtTime(vol * 0.32, t + Math.min(0.65, dur * 0.3));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  filt.connect(g).connect(musicBus);
+  if (echo) g.connect(echo);
+
+  const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g2 = ctx.createGain();
+  o1.type = "triangle"; o1.frequency.value = f;
+  o2.type = "sine"; o2.frequency.value = f * 2; g2.gain.value = 0.22;
+  o1.connect(filt); o2.connect(g2).connect(filt);
+  o1.start(t); o2.start(t); o1.stop(t + dur + 0.06); o2.stop(t + dur + 0.06);
+}
+
+// Melancholic D minor / D Dorian chord progressions (mid-register warmth, zero sub-bass hum!)
+const CHORDS_CALM = [
+  [146.83, 220.00, 261.63, 329.63], // Dm9 (D3 A3 C4 E4)
+  [116.54, 174.61, 220.00, 293.66], // Bbmaj7 (Bb2 F3 A3 D4)
+  [130.81, 196.00, 246.94, 293.66], // C6/9 / G/C airy lift (C3 G3 B3 D4)
+  [110.00, 164.81, 220.00, 261.63], // Am7 (A2 E3 A3 C4)
+  [146.83, 174.61, 220.00, 329.63], // Dm9 warm
+  [123.47, 174.61, 220.00, 293.66], // Bm7b5 / Dorian color
+  [116.54, 174.61, 233.08, 293.66], // Bb (Bb2 F3 Bb3 D4)
+  [110.00, 164.81, 207.65, 293.66], // A7sus / eerie gothic resolve
+];
+const MOTIFS_CALM = [
+  [[587.33, 0.0], [523.25, 1.35], [440.00, 2.75], [349.23, 4.4]],
+  [[659.25, 0.4], [587.33, 1.9], [440.00, 3.6]],
+  [[440.00, 0.2], [523.25, 1.4], [587.33, 2.8], [659.25, 4.5], [523.25, 6.0]],
+  [[349.23, 0.5], [440.00, 2.1], [392.00, 3.9], [329.63, 5.4]],
+  [[698.46, 0.6], [659.25, 2.2], [587.33, 4.1]],
+  [], // intentional breathing space so the rain carries the room
+];
+const CHORDS_BOSS = [
+  [146.83, 220.00, 261.63, 311.13], // Dm(b9) tension
+  [155.56, 233.08, 293.66, 349.23], // Ebmaj7 dark Phrygian
+  [130.81, 196.00, 233.08, 311.13], // Cm7
+  [110.00, 164.81, 220.00, 277.18], // A7 ominous
+];
+const MOTIFS_BOSS = [
+  [[587.33, 0.0], [622.25, 0.9], [587.33, 1.8], [440.00, 2.9]],
+  [[466.16, 0.3], [440.00, 1.2], [349.23, 2.4], [329.63, 3.5]],
+];
+
 function music() {
-  if (!ctx || muted) return;
-  const gap = mood ? 5 : 7;
-  if (nextT < ctx.currentTime - 0.5) nextT = ctx.currentTime + 0.05;
-  while (nextT < ctx.currentTime + 0.3) {
-    const d = nextT - ctx.currentTime, f = LOW[(Math.random() * LOW.length) | 0], len = gap * 2.2;
-    pad("sine", f, len, 0.16, d); pad("sine", f * 2 + 0.35, len, 0.06, d); pad("triangle", f * 3 - 0.2, len, 0.012, d);
-    if (Math.random() < 0.45) pad("sine", AIR[(Math.random() * AIR.length) | 0] * (Math.random() < 0.3 ? 2 : 1), gap * 1.4, 0.014, d + Math.random() * gap, echo);
-    if (Math.random() < 0.15) { const at = d + Math.random() * gap; noise(1.8, 0.05, "lowpass", 180, 50, at); tone("sine", 62, 40, 1.6, 0.1, at); }
-    if (mood) for (let k = 0; k < gap / 1.25; k++) tone("sine", 70, 38, 0.3, 0.2, d + k * 1.25);
-    step++; nextT += gap;
+  if (!ctx || muted || !musicBus) return;
+  const bar = mood ? 4.8 : 7.8;
+  if (nextT < ctx.currentTime - 0.5) nextT = ctx.currentTime + 0.08;
+  while (nextT < ctx.currentTime + 0.35) {
+    const d = Math.max(0.02, nextT - ctx.currentTime);
+    const chords = mood ? CHORDS_BOSS : CHORDS_CALM;
+    const chord = chords[step % chords.length];
+    const len = bar * 1.38;
+
+    // Velvety string/organ swell (gentle mid-warmth, never a muddy low-frequency hum)
+    chord.forEach((f, idx) => {
+      const vol = (idx === 0 ? 0.032 : 0.022) * (mood ? 1.15 : 1.0);
+      warmVoice(f, len, vol, d + idx * 0.14, mood ? 900 : 680, idx === 0 ? 2.5 : 5.5);
+    });
+
+    // Sparse haunting echoing piano / celesta motif
+    const motifs = mood ? MOTIFS_BOSS : MOTIFS_CALM;
+    const motif = motifs[(step + ((Math.random() * 2) | 0)) % motifs.length];
+    for (const [nf, off] of motif) {
+      if (off < bar - 0.5) {
+        pianoNote(nf, mood ? 2.4 : 3.6, mood ? 0.038 : 0.034, d + off, mood ? 1950 : 1550);
+      }
+    }
+
+    // Occasional distant echoing wind-draft / high library chime
+    if (!mood && Math.random() < 0.28) {
+      const at = d + 1.5 + Math.random() * (bar - 2.5);
+      noise(2.4, 0.018, "bandpass", 520, 260, at, 1.6, musicBus);
+    }
+    if (mood) {
+      // Subtle muffled dark timpani pulse during boss tension
+      for (let k = 0; k < 4; k++) {
+        const pt = d + k * (bar / 4);
+        tone("sine", 92, 54, 0.22, k === 0 ? 0.085 : 0.048, pt, musicBus);
+      }
+    }
+    step++; nextT += bar;
   }
 }

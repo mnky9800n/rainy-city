@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lisa Character Studio</title>
+<style>
+  :root {
+    --bg: #0c0a12; --panel: #14111f; --border: #2a243d;
+    --text: #eee6f7; --muted: #9b8fb0; --accent: #e84e9a; --accent2: #9068ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.35 system-ui, -apple-system, sans-serif; overflow: hidden; user-select: none; }
+  #app { display: grid; grid-template-columns: 1fr 310px; height: 100%; }
+  #view { position: relative; overflow: hidden; background: radial-gradient(circle at 50% 38%, #241b35 0%, #100c1a 62%, #07050c 100%); }
+  #gl { width: 100%; height: 100%; display: block; cursor: grab; }
+  #gl:active { cursor: grabbing; }
+  #hud-top { position: absolute; left: 14px; top: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; pointer-events: none; }
+  .pill { background: rgba(16,12,26,0.82); border: 1px solid var(--border); border-radius: 6px; padding: 4px 9px; font-size: 12px; color: var(--muted); backdrop-filter: blur(6px); }
+  .pill b { color: var(--text); font-weight: 600; }
+  .pill.live { border-color: #365c42; color: #8ee8a8; }
+  #cam-bar { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 6px; flex-wrap: wrap; }
+  #tex-pop { position: absolute; right: 14px; bottom: 14px; width: 256px; height: 256px; border: 1px solid var(--border); background: #000; display: none; box-shadow: 0 8px 28px rgba(0,0,0,0.6); }
+  #tex-pop canvas { width: 100%; height: 100%; display: block; }
+  #side { background: var(--panel); border-left: 1px solid var(--border); overflow-y: auto; padding: 12px 14px 20px; display: flex; flex-direction: column; gap: 14px; }
+  h2 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  button {
+    background: #1d182d; color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 8px; font: inherit; font-size: 12px; cursor: pointer; transition: background 0.12s, border-color 0.12s;
+  }
+  button:hover { background: #27203d; border-color: #463a68; }
+  button.on { background: #3b2256; border-color: var(--accent); color: #fff; }
+  button.hot { background: #4a1e3c; border-color: var(--accent); }
+  button.hot:hover { background: #62264e; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .row label { font-size: 12px; color: #cfc6df; flex: 0 0 96px; }
+  .row input[type=range] { flex: 1; accent-color: var(--accent); }
+  .row span { width: 38px; text-align: right; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); }
+  .note { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  #toast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: rgba(34,20,52,0.92); border: 1px solid var(--accent); color: #fff; padding: 5px 12px; border-radius: 6px; font-size: 12px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="view">
+    <canvas id="gl"></canvas>
+    <div id="hud-top">
+      <div class="pill"><b>Lisa Character Studio</b></div>
+      <div class="pill" id="stat-tris">Tris <b>-</b></div>
+      <div class="pill" id="stat-anim">Anim <b>idle</b></div>
+      <div class="pill live" id="stat-live">Live Sync</div>
+    </div>
+    <div id="toast"></div>
+    <div id="cam-bar">
+      <button data-cam="full">Full Body</button>
+      <button data-cam="face">Face</button>
+      <button data-cam="bust">Bust / Torso</button>
+      <button data-cam="side">Side Profile</button>
+      <button data-cam="back">Back View</button>
+      <button data-cam="legs">Legs / Shoes</button>
+    </div>
+    <div id="tex-pop"><canvas id="tex-cv" width="512" height="512"></canvas></div>
+  </div>
+
+  <aside id="side">
+    <div>
+      <h2>Interactions</h2>
+      <div class="grid">
+        <button class="hot" id="btn-poke">Bounce / Poke</button>
+        <button class="hot" id="btn-gust">Wind Gust</button>
+        <button id="btn-spin">Turntable</button>
+        <button id="btn-slow">Speed: 1.0x</button>
+        <button id="btn-pause">Pause</button>
+        <button id="btn-step">Step Frame</button>
+      </div>
+      <div class="note">Click Lisa (head, bust, skirt) to interact. Drag to orbit, scroll to zoom, Shift+drag to pan.</div>
+    </div>
+
+    <div>
+      <h2>Animations</h2>
+      <div class="grid3" id="anim-list"></div>
+    </div>
+
+    <div>
+      <h2>Outfit & Gear</h2>
+      <div class="grid">
+        <button id="tog-cardigan">Cardigan: Camel</button>
+        <button id="tog-pendant">Pendant: Heart</button>
+        <button id="tog-garter">Garter: Off</button>
+        <button id="tog-cloak">Cloak: Off</button>
+        <button id="tog-charm">Charm: Off</button>
+        <button id="tog-wire">Wireframe</button>
+        <button id="tog-tex">Texture Sheet</button>
+        <button id="btn-light">Light: Studio</button>
+      </div>
+    </div>
+
+    <div>
+      <h2>Sculpt & Proportions</h2>
+      <div id="sliders"></div>
+      <div class="grid" style="margin-top:8px">
+        <button class="hot" id="btn-copy">Copy Config</button>
+        <button id="btn-reset">Reset</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script type="module">
+import { THREE, initTextures, initMaterials, shared } from "./js/gfx.js";
+import { makeLisa, LISA_CFG, ATK_TIME } from "./js/lisa.js";
+
+const glCanvas = document.getElementById("gl");
+const viewEl = document.getElementById("view");
+const toastEl = document.getElementById("toast");
+const statTris = document.getElementById("stat-tris");
+const statAnim = document.getElementById("stat-anim");
+const texPop = document.getElementById("tex-pop");
+const texCv = document.getElementById("tex-cv");
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.style.opacity = "1";
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => { toastEl.style.opacity = "0"; }, 1800);
+}
+
+// Persist studio state across hot reloads so editing lisa.js keeps your exact angle & animation!
+const saved = (() => { try { return JSON.parse(sessionStorage.getItem("lisa_studio_v1") || "null"); } catch { return null; } })();
+const S = {
+  yaw: saved?.yaw ?? 0.35,
+  pitch: saved?.pitch ?? 0.08,
+  dist: saved?.dist ?? 3.65,
+  ty: saved?.ty ?? 1.02,
+  anim: saved?.anim ?? "idle",
+  spin: saved?.spin ?? false,
+  speed: saved?.speed ?? 1,
+  paused: false,
+  cloak: saved?.cloak ?? false,
+  charm: saved?.charm ?? false,
+  wire: saved?.wire ?? false,
+  showTex: saved?.showTex ?? false,
+  lightMode: saved?.lightMode ?? 0, // 0 Studio, 1 Library, 2 Rim
+  wind: 0,
+  cfg: { ...LISA_CFG, ...(saved?.cfg || {}) },
+};
+function persist() {
+  try { sessionStorage.setItem("lisa_studio_v1", JSON.stringify({ ...S, paused: false, wind: 0 })); } catch {}
+}
+
+// Renderer & scene
+const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, powerPreference: "high-performance" });
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.setClearColor(0x000000, 0);
+
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(36, 1, 0.05, 80);
+
+function resize() {
+  const r = viewEl.getBoundingClientRect();
+  const w = Math.max(1, Math.floor(r.width)), h = Math.max(1, Math.floor(r.height));
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setSize(w, h, false);
+  cam.aspect = w / h;
+  cam.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize);
+resize();
+
+// Turntable pedestal & subtle grid floor
+const floorGroup = new THREE.Group();
+const disc = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.15, 1.24, 0.08, 48),
+  new THREE.MeshBasicMaterial({ color: 0x1a1528 })
+);
+disc.position.y = -0.04;
+floorGroup.add(disc);
+const ring = new THREE.Mesh(
+  new THREE.RingGeometry(1.12, 1.16, 48),
+  new THREE.MeshBasicMaterial({ color: 0x604890, side: THREE.DoubleSide })
+);
+ring.rotation.x = -Math.PI / 2; ring.position.y = 0.002;
+floorGroup.add(ring);
+const grid = new THREE.GridHelper(6, 12, 0x352a52, 0x1e1830);
+grid.position.y = -0.001;
+floorGroup.add(grid);
+scene.add(floorGroup);
+
+await initTextures();
+initMaterials();
+
+let lisa = null;
+function rebuildLisa() {
+  if (lisa) lisa.dispose();
+  lisa = makeLisa(scene, S.cfg);
+  applyWire();
+  updateStats();
+  drawTexPreview();
+  persist();
+}
+
+function applyWire() {
+  if (!lisa) return;
+  for (const m of lisa.mats) m.wireframe = S.wire;
+}
+
+function updateStats() {
+  let bodyTris = 0, clothTris = 0;
+  lisa.root.traverse((o) => { if (o.isMesh && o.geometry) bodyTris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+  for (const c of lisa.cloths) {
+    const g = c.mesh.geometry;
+    clothTris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+  }
+  statTris.innerHTML = `Tris <b>${Math.round(bodyTris + clothTris)}</b> (${Math.round(bodyTris)} body + ${Math.round(clothTris)} cloth)`;
+}
+
+function drawTexPreview() {
+  texPop.style.display = S.showTex ? "block" : "none";
+  if (!S.showTex || !lisa?.canvas) return;
+  const ctx = texCv.getContext("2d");
+  ctx.clearRect(0, 0, 512, 512);
+  ctx.drawImage(lisa.canvas, 0, 0, 512, 512);
+}
+
+// Camera presets
+const CAMS = {
+  full: { yaw: 0.35, pitch: 0.06, dist: 3.65, ty: 1.04 },
+  face: { yaw: 0.16, pitch: 0.02, dist: 0.84, ty: 1.76 },
+  bust: { yaw: 0.28, pitch: 0.04, dist: 1.18, ty: 1.48 },
+  side: { yaw: 1.48, pitch: 0.05, dist: 3.25, ty: 1.04 },
+  back: { yaw: Math.PI - 0.25, pitch: 0.12, dist: 3.45, ty: 1.06 },
+  legs: { yaw: 0.38, pitch: 0.06, dist: 1.85, ty: 0.56 },
+};
+for (const b of document.querySelectorAll("[data-cam]")) {
+  b.onclick = () => { Object.assign(S, CAMS[b.dataset.cam]); persist(); };
+}
+
+// Orbit / pan / zoom mouse controls + direct click raycast interaction on Lisa
+const raycaster = new THREE.Raycaster();
+const ptrNdc = new THREE.Vector2();
+let drag = 0, lx = 0, ly = 0, downX = 0, downY = 0;
+glCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
+glCanvas.addEventListener("pointerdown", (e) => {
+  glCanvas.setPointerCapture(e.pointerId);
+  drag = (e.button === 2 || e.shiftKey) ? 2 : 1;
+  lx = downX = e.clientX; ly = downY = e.clientY;
+});
+glCanvas.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const dx = e.clientX - lx, dy = e.clientY - ly;
+  lx = e.clientX; ly = e.clientY;
+  if (drag === 1) {
+    S.yaw -= dx * 0.009;
+    S.pitch = Math.max(-0.75, Math.min(1.15, S.pitch + dy * 0.008));
+  } else {
+    S.ty = Math.max(0.2, Math.min(2.1, S.ty + dy * 0.004));
+  }
+  persist();
+});
+glCanvas.addEventListener("pointerup", (e) => {
+  const wasOrbit = drag === 1;
+  const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+  drag = 0;
+  if (wasOrbit && moved < 6 && lisa) {
+    const rect = glCanvas.getBoundingClientRect();
+    ptrNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    ptrNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ptrNdc, cam);
+    const targets = [lisa.root, ...lisa.cloths.map((c) => c.mesh)];
+    const hits = raycaster.intersectObjects(targets, true);
+    if (hits.length > 0) {
+      let o = hits[0].object, zone = null;
+      while (o && !zone) { zone = o.userData?.hitZone || null; o = o.parent; }
+      if (!zone) zone = hits[0].point.y > 1.52 ? "head" : hits[0].point.y > 1.08 ? "bust" : "skirt";
+      lisa.reactZone(zone);
+      if (zone === "head") { S.wind = Math.max(S.wind, 1.8); showToast("Blink & glance!"); }
+      else if (zone === "bust") { S.wind = Math.max(S.wind, 1.4); showToast("Soft-body bounce!"); }
+      else if (zone === "skirt") { S.wind = Math.max(S.wind, 5.2); showToast("Skirt wind swirl!"); }
+      else { S.wind = Math.max(S.wind, 1.6); showToast("Poke!"); }
+    }
+  }
+});
+glCanvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  S.dist = Math.max(0.55, Math.min(5.2, S.dist * (1 + e.deltaY * 0.0012)));
+  persist();
+}, { passive: false });
+
+// Animation selector
+const ANIMS = [
+  ["idle", "Idle"], ["walk", "Walk"], ["run", "Run"],
+  ["fight", "Fight Stance"], ["kick", "Spin Kick"], ["victory", "Victory"],
+  ["windhold", "Wind Hold"], ["jump", "Jump"], ["flip", "360 Flip"],
+  ["dash", "Dash"], ["combo1", "Slash 1"], ["combo2", "Slash 2"],
+  ["combo3", "Slam 3"], ["airchop", "Air Chop"], ["cast", "Cast"],
+  ["hang", "Ledge Hang"], ["fidget0", "Glance Back"], ["fidget1", "Hair Brush"],
+  ["fidget2", "Read Book"], ["fidget3", "Stretch"], ["fidget4", "Hip Tap"],
+  ["dead", "KO"],
+];
+const animWrap = document.getElementById("anim-list");
+const animBtns = new Map();
+for (const [id, label] of ANIMS) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.onclick = () => { setAnim(id); };
+  animWrap.append(b);
+  animBtns.set(id, b);
+}
+let animT = 0;
+function setAnim(id) {
+  S.anim = id; animT = 0;
+  for (const [k, b] of animBtns) b.classList.toggle("on", k === id);
+  statAnim.innerHTML = `Anim <b>${id}</b>`;
+  persist();
+}
+setAnim(S.anim);
+
+// Interaction buttons
+document.getElementById("btn-poke").onclick = () => {
+  if (!lisa) return;
+  lisa.pokeBust(-0.62, 0.24);
+  S.wind = Math.max(S.wind, 2.2);
+};
+document.getElementById("btn-gust").onclick = () => { S.wind = 5.5; };
+const btnSpin = document.getElementById("btn-spin");
+btnSpin.classList.toggle("on", S.spin);
+btnSpin.onclick = () => { S.spin = !S.spin; btnSpin.classList.toggle("on", S.spin); persist(); };
+
+const btnSlow = document.getElementById("btn-slow");
+const SPEEDS = [1, 0.5, 0.25];
+btnSlow.textContent = `Speed: ${S.speed}x`;
+btnSlow.onclick = () => {
+  S.speed = SPEEDS[(SPEEDS.indexOf(S.speed) + 1) % SPEEDS.length];
+  btnSlow.textContent = `Speed: ${S.speed}x`;
+  persist();
+};
+
+const btnPause = document.getElementById("btn-pause");
+btnPause.onclick = () => { S.paused = !S.paused; btnPause.classList.toggle("on", S.paused); };
+let stepOnce = false;
+document.getElementById("btn-step").onclick = () => { S.paused = true; btnPause.classList.add("on"); stepOnce = true; };
+
+// Outfit & gear toggles
+const togCard = document.getElementById("tog-cardigan");
+const togPend = document.getElementById("tog-pendant");
+const togGart = document.getElementById("tog-garter");
+const togCloak = document.getElementById("tog-cloak");
+const togCharm = document.getElementById("tog-charm");
+const togWire = document.getElementById("tog-wire");
+const togTex = document.getElementById("tog-tex");
+const btnLight = document.getElementById("btn-light");
+const LIGHTS = ["Studio", "Library", "Dramatic Rim"];
+
+function syncToggles() {
+  togCard.textContent = `Cardigan: ${S.cfg.cardigan === "plum" ? "Plum" : "Camel"}`;
+  togCard.classList.toggle("on", S.cfg.cardigan === "plum");
+  togPend.textContent = `Pendant: ${S.cfg.pendant === "cross" ? "Cross" : "Heart"}`;
+  togPend.classList.toggle("on", S.cfg.pendant === "cross");
+  togGart.textContent = `Garter: ${S.cfg.garter ? "On" : "Off"}`;
+  togGart.classList.toggle("on", S.cfg.garter);
+  togCloak.textContent = `Cloak: ${S.cloak ? "On" : "Off"}`;
+  togCloak.classList.toggle("on", S.cloak);
+  togCharm.textContent = `Charm: ${S.charm ? "On" : "Off"}`;
+  togCharm.classList.toggle("on", S.charm);
+  togWire.classList.toggle("on", S.wire);
+  togTex.classList.toggle("on", S.showTex);
+  btnLight.textContent = `Light: ${LIGHTS[S.lightMode]}`;
+}
+togCard.onclick = () => { S.cfg.cardigan = S.cfg.cardigan === "camel" ? "plum" : "camel"; syncToggles(); rebuildLisa(); };
+togPend.onclick = () => { S.cfg.pendant = S.cfg.pendant === "heart" ? "cross" : "heart"; syncToggles(); rebuildLisa(); };
+togGart.onclick = () => { S.cfg.garter = !S.cfg.garter; syncToggles(); rebuildLisa(); };
+togCloak.onclick = () => { S.cloak = !S.cloak; syncToggles(); persist(); };
+togCharm.onclick = () => { S.charm = !S.charm; syncToggles(); persist(); };
+togWire.onclick = () => { S.wire = !S.wire; syncToggles(); applyWire(); persist(); };
+togTex.onclick = () => { S.showTex = !S.showTex; syncToggles(); drawTexPreview(); persist(); };
+btnLight.onclick = () => { S.lightMode = (S.lightMode + 1) % LIGHTS.length; syncToggles(); persist(); };
+
+// Proportion sliders
+const SLIDER_DEFS = [
+  ["scale", "Scale", 0.90, 1.30, 0.02],
+  ["headScale", "Head Size", 0.80, 1.15, 0.02],
+  ["waistScale", "Waist", 0.78, 1.20, 0.02],
+  ["hipScale", "Hips / Glutes", 0.85, 1.25, 0.02],
+  ["bustScale", "Bust Size", 0.75, 1.35, 0.02],
+  ["bustBounce", "Bust Bounce", 0.00, 2.00, 0.05],
+  ["skirtLen", "Skirt Length", 0.22, 0.50, 0.01],
+  ["skirtFlare", "Skirt Flare", 0.12, 0.38, 0.01],
+  ["hairLen", "Hair Length", 0.35, 0.85, 0.02],
+  ["pinkIntensity", "Pink Streaks", 0.40, 1.40, 0.05],
+];
+const slidersEl = document.getElementById("sliders");
+const sliderInputs = new Map();
+for (const [key, label, min, max, step] of SLIDER_DEFS) {
+  const row = document.createElement("div"); row.className = "row";
+  const lb = document.createElement("label"); lb.textContent = label;
+  const inp = document.createElement("input");
+  inp.type = "range"; inp.min = min; inp.max = max; inp.step = step; inp.value = S.cfg[key];
+  const val = document.createElement("span"); val.textContent = Number(S.cfg[key]).toFixed(2);
+  inp.oninput = () => {
+    S.cfg[key] = parseFloat(inp.value);
+    val.textContent = S.cfg[key].toFixed(2);
+    rebuildLisa();
+  };
+  row.append(lb, inp, val);
+  slidersEl.append(row);
+  sliderInputs.set(key, { inp, val });
+}
+
+document.getElementById("btn-copy").onclick = async () => {
+  const txt = JSON.stringify(S.cfg, null, 2);
+  try { await navigator.clipboard.writeText(txt); showToast("Copied LISA_CFG JSON!"); }
+  catch { console.log(txt); showToast("Logged LISA_CFG to console"); }
+};
+document.getElementById("btn-reset").onclick = () => {
+  S.cfg = { ...LISA_CFG };
+  for (const [k, { inp, val }] of sliderInputs) { inp.value = S.cfg[k]; val.textContent = Number(S.cfg[k]).toFixed(2); }
+  syncToggles();
+  rebuildLisa();
+  showToast("Reset to defaults");
+};
+
+syncToggles();
+rebuildLisa();
+
+// Simulated Lisa entity state driven by the selected studio animation
+const ent = {
+  x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, dir: 0, onGround: true, dead: false,
+  hang: 0, hangT: 0, dashT: 0, flipT: 0, stun: 0, castT: 0, atkT: 0, atkDur: ATK_TIME, atkKind: 0,
+  cloakT: 0, inv: 0, forceFidget: -1, studioAnim: "",
+};
+
+function driveAnim(dt) {
+  animT += dt;
+  ent.x = ent.z = ent.vx = ent.vz = 0; ent.y = 0; ent.vy = 0; ent.dir = 0;
+  ent.onGround = true; ent.dead = false; ent.hang = 0; ent.hangT = 0;
+  ent.dashT = 0; ent.flipT = 0; ent.stun = 0; ent.castT = 0; ent.atkT = 0; ent.forceFidget = -1; ent.studioAnim = "";
+
+  const a = S.anim;
+  if (a === "walk") { ent.vz = 3.2; }
+  else if (a === "run") { ent.vz = 7.4; }
+  else if (a === "fight" || a === "kick" || a === "victory" || a === "windhold") {
+    ent.studioAnim = a;
+    ent.studioAnimT = animT;
+    if (a === "windhold") S.wind = Math.max(S.wind, 4.4);
+  }
+  else if (a === "jump") {
+    const cyc = animT % 1.25;
+    if (cyc < 0.78) {
+      const p = cyc / 0.78;
+      ent.y = Math.sin(p * Math.PI) * 1.45;
+      ent.vy = Math.cos(p * Math.PI) * 9.0;
+      ent.onGround = false;
+    }
+  } else if (a === "flip") {
+    const cyc = animT % 1.35;
+    if (cyc < 0.52) {
+      const p = cyc / 0.52;
+      ent.y = 0.25 + Math.sin(p * Math.PI) * 1.65;
+      ent.vy = Math.cos(p * Math.PI) * 9.5;
+      ent.flipT = 0.52 - cyc;
+      ent.onGround = false;
+    }
+  } else if (a === "dash") {
+    const cyc = animT % 0.9;
+    if (cyc < 0.35) { ent.dashT = 0.35 - cyc; ent.vz = 14; }
+  } else if (a === "combo1" || a === "combo2" || a === "combo3" || a === "airchop") {
+    const map = { combo1: [0, 0.28], combo2: [1, 0.28], combo3: [2, 0.40], airchop: [3, 0.32] };
+    const [kind, dur] = map[a];
+    const cyc = animT % (dur + 0.45);
+    if (cyc < dur) {
+      ent.atkKind = kind; ent.atkDur = dur; ent.atkT = dur - cyc;
+      if (a === "airchop") { ent.y = 0.65; ent.onGround = false; }
+    }
+  } else if (a === "cast") { ent.castT = 0.5; }
+  else if (a === "hang") { ent.hang = 1; ent.y = 0.65; ent.onGround = false; }
+  else if (a === "dead") { ent.dead = true; }
+  else if (a.startsWith("fidget")) { ent.forceFidget = parseInt(a.slice(6), 10); }
+}
+
+function applyLighting(t) {
+  shared.uTime.value = t;
+  shared.uFog.value.set(30, 80);
+  shared.uFogCol.value.setRGB(0.05, 0.04, 0.08);
+  const P = shared.uLPos.value, C = shared.uLCol.value, R = shared.uLRad.value;
+  if (S.lightMode === 0) {
+    // Clean Tekken 5 3-point studio lighting
+    shared.uAmb.value.setRGB(0.38, 0.35, 0.42);
+    P[0].set(2.2, 2.6, 2.8);  C[0].set(0.95, 0.88, 0.85); R[0] = 14; // warm key
+    P[1].set(-2.6, 1.8, 1.6); C[1].set(0.45, 0.48, 0.72); R[1] = 14; // cool fill
+    P[2].set(-1.2, 2.4, -2.5); C[2].set(0.85, 0.52, 0.90); R[2] = 14; // magenta-violet rim
+  } else if (S.lightMode === 1) {
+    // Exact Main Library game lighting
+    shared.uAmb.value.setRGB(0.30, 0.30, 0.40);
+    P[0].set(Math.sin(S.yaw) * 1.5, 2.0, Math.cos(S.yaw) * 1.5); C[0].set(0.74, 0.68, 0.80); R[0] = 8;
+    P[1].set(2.5, 3.0, 2.0); C[1].set(0.90, 0.68, 0.38); R[1] = 10;
+    P[2].set(-2.5, 1.5, -2.0); C[2].set(0.25, 0.75, 0.45); R[2] = 10;
+  } else {
+    // Dramatic rim highlight showcase
+    shared.uAmb.value.setRGB(0.22, 0.20, 0.28);
+    P[0].set(1.5, 2.4, 2.2); C[0].set(0.70, 0.62, 0.68); R[0] = 12;
+    P[1].set(-2.2, 2.2, -2.2); C[1].set(1.10, 0.45, 0.95); R[1] = 12;
+    P[2].set(2.4, 1.4, -2.0); C[2].set(0.45, 0.75, 1.15); R[2] = 12;
+  }
+  for (let i = 3; i < P.length; i++) { C[i].set(0, 0, 0); R[i] = 1; }
+}
+
+// Live file watcher: reloads studio automatically whenever lisa.js or gfx.js is edited!
+const watched = ["js/lisa.js", "js/gfx.js"];
+const mtimes = {};
+async function pollWatch() {
+  for (const url of watched) {
+    try {
+      const res = await fetch(url, { method: "HEAD", cache: "no-store" });
+      const tag = res.headers.get("last-modified") || res.headers.get("etag") || "";
+      if (mtimes[url] && tag && mtimes[url] !== tag) {
+        persist();
+        location.reload();
+        return;
+      }
+      mtimes[url] = tag;
+    } catch {}
+  }
+}
+setInterval(pollWatch, 900);
+pollWatch();
+
+let last = performance.now(), simT = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const rawDt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+  last = now;
+  const dt = S.paused ? (stepOnce ? 1 / 60 : 0) : rawDt * S.speed;
+  stepOnce = false;
+  simT += dt;
+  if (S.spin && !drag) S.yaw += rawDt * 0.55;
+  S.wind = Math.max(0, S.wind - rawDt * 2.2);
+
+  if (dt > 0) driveAnim(dt);
+  applyLighting(simT);
+
+  const cp = Math.cos(S.pitch);
+  cam.position.set(Math.sin(S.yaw) * cp * S.dist, S.ty + Math.sin(S.pitch) * S.dist, Math.cos(S.yaw) * cp * S.dist);
+  cam.lookAt(0, S.ty, 0);
+  cam.updateMatrixWorld();
+
+  if (lisa) {
+    lisa.update(ent, { cloak: S.cloak, charm: S.charm }, dt, simT, S.wind, cam.quaternion, false, 0);
+    if (S.showTex && Math.floor(now / 600) !== loop._texTick) { loop._texTick = Math.floor(now / 600); drawTexPreview(); }
+  }
+  renderer.render(scene, cam);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

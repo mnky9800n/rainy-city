@@ -756,7 +756,8 @@ export class Cloth {
       const up = o - cols * 3, loose = j / (rows - 1);
       for (let a = 0; a < 3; a++) {
         const cur = pos[o + a];
-        let nx = cur + (cur - prev[o + a]) * damp;
+        const vel = Math.max(-0.038, Math.min(0.038, cur - prev[o + a]));
+        let nx = cur + vel * damp;
         if (a === 1) nx -= g; else if (a === 0) nx += wind * dt * loose;
         nx += (tgt[o + a] - nx) * k * (1.25 - 0.5 * loose);
         prev[o + a] = cur; pos[o + a] = nx;
