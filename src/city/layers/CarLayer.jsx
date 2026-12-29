@@ -458,9 +458,13 @@ const CarLayer = React.memo(() => {
           const { drawX, drawY, spriteW, spriteH } =
             getBuildingSpriteRect(bType, screenX, screenY, tile.elevation, zoom);
 
+          // Sort by footprint center depth so wide/rectangular buildings don't
+          // sort ahead of adjacent buildings or cars on roads in front of them.
+          const centerDepth = (building.originX + tile.x + building.originY + tile.y) / 2;
+
           buildingDrawList.push({
             type: 'building',
-            depth: tile.x + tile.y,
+            depth: centerDepth,
             sprite,
             drawX,
             drawY,
