@@ -183,6 +183,7 @@ const App = () => {
                     <option value="nyt_tower">Low Impact Fruit Tower (3x3)</option>
                     <option value="cinema">Star Cinema (3x3)</option>
                     <option value="library">Public Library (4x4)</option>
+                    <option value="rainy_city_labs">Rainy City Labs (6x4)</option>
                   </select>
                 )}
               </label>

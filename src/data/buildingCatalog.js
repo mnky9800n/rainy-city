@@ -15,6 +15,7 @@ const ENTRIES = [
   { key: "nyt_tower", image: "/textures/buildings/nyt_tower.png" },
   { key: "cinema", image: "/textures/buildings/cinema.png" },
   { key: "library", image: "/textures/buildings/library.png" },
+  { key: "rainy_city_labs", image: "/textures/buildings/rainy_city_labs.png" },
 ];
 
 export const buildingCatalog = ENTRIES

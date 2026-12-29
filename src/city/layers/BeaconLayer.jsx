@@ -132,6 +132,7 @@ const CINEMA_ACCENTS = CINEMA_LIGHTS.filter((l) => l.kind === "accent");
 // they can be drawn straight into the sprite's rect.
 const GLOW_MAPS = {
   library: "/textures/buildings/library_glow.png",
+  rainy_city_labs: "/textures/buildings/rainy_city_labs_glow.png",
 };
 
 // Slow breathing so the interior light feels alive without pulsing like a sign.
@@ -261,7 +262,8 @@ const BeaconLayer = React.memo(() => {
           building.type === 'nyt_tower';
         const isCinema = building.type === 'cinema';
         const isLibrary = building.type === 'library';
-        if (!isTowerBlinker && !isCinema && !isLibrary) continue;
+        const isLabs = building.type === 'rainy_city_labs';
+        if (!isTowerBlinker && !isCinema && !isLibrary && !isLabs) continue;
 
         const originKey = `${building.originX},${building.originY}`;
         if (drawn.has(originKey)) continue;
@@ -276,6 +278,23 @@ const BeaconLayer = React.memo(() => {
         const elevation = eMap[sy]?.[sx] ?? 0;
         const { drawX, drawY, spriteW, spriteH } =
           getBuildingSpriteRect(bType, screenX, screenY, elevation, zoom);
+
+        if (isLabs) {
+          // Warm interior light bleeding out through the lab windows.
+          const glow = glowMapsRef.current.rainy_city_labs;
+          if (glow) {
+            const swell =
+              0.80 +
+              0.13 * Math.sin(((elapsed + 2.1) / GLOW_SWELL_PERIOD) * Math.PI * 2) +
+              0.05 * Math.sin(((elapsed + 2.1) / GLOW_RIPPLE_PERIOD) * Math.PI * 2);
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = swell;
+            ctx.drawImage(glow, drawX, drawY, spriteW, spriteH);
+            ctx.restore();
+          }
+          continue;
+        }
 
         if (isLibrary) {
           // Warm interior light bleeding out through the glazing.

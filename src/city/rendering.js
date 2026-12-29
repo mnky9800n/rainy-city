@@ -180,14 +180,19 @@ export function drawTile(ctx, x, y, elevation, type, corners, zoom, textures) {
 // three copies of this arithmetic, and if they drift apart you get buildings
 // you cannot click where you can see them.
 export function getBuildingSpriteRect(bType, screenX, screenY, elevation, zoom) {
+  const [fw, fh] = bType.footprint ?? [1, 1];
   const spriteW = bType.spriteWidth * zoom;
   const spriteH = bType.spriteHeight * zoom;
   const yOffset = -elevation * elevationScale * zoom;
   const inset = (bType.groundInset ?? 0) * zoom;
+  // Square footprints (fw === fh) center the south corner horizontally in the
+  // sprite. Rectangular footprints shift it off-center by (fw - fh) * (tileWidth / 4),
+  // so offset drawX by the opposite to align the base with the footprint diamond.
+  const rectOffsetX = (fh - fw) * (tileWidth / 4) * zoom;
   return {
     spriteW,
     spriteH,
-    drawX: screenX - spriteW / 2,
+    drawX: screenX - spriteW / 2 + rectOffsetX,
     drawY: screenY + yOffset - spriteH + tileHeight * zoom + inset,
   };
 }

@@ -95,6 +95,20 @@ export const buildingTypes = {
       ],
     },
   },
+  rainy_city_labs: {
+    singleton: true,
+    footprint: [6, 4],
+    spriteWidth: 320,
+    spriteHeight: 229,
+    groundInset: 6,
+    fullSpriteHitTest: true,
+    popupContent: {
+      title: "Rainy City Labs",
+      description: "Rainy City Labs is an independent research organization using AI, data science, and data visualization to expose who runs the troubled teen industry, what happens inside its facilities, and how it is funded.",
+      linkUrl: "https://rainycitylabs.org",
+      linkText: "Visit rainycitylabs.org",
+    },
+  },
 };
 
 // Load a spritesheet image and slice it into 9 cells (3x3 grid).
@@ -384,6 +398,9 @@ export function autoFillBuildings(elevationMap, roadSet, existingBuildingMap) {
   placeLandmarkNearCenter("cinema", -8, 8);
   // Library takes the remaining diagonal, so the four landmarks sit in a loose square.
   placeLandmarkNearCenter("library", 8, 8);
+  // Rainy City Labs sits on the south corner of Block(6,4) ([49..55, 33..39]),
+  // flush against the outer waterfront-side roads x=56 and y=40.
+  placeLandmarkNearCenter("rainy_city_labs", 13, -1);
 
   // Simple seeded PRNG
   let seed = 54321;
